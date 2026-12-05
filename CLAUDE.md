@@ -93,6 +93,7 @@ make build      # go build -o bin/server ./cmd/server
 make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
 make test       # go test -race ./... (DB tests start Postgres via testcontainers: Docker needed)
 make test-unit  # go test -race -short ./... (no Docker)
+make fuzz       # fuzz internal/money (FUZZTIME=60s per target)
 make cover      # tests with coverage summary
 make lint       # go vet + gofmt check (+ golangci-lint once added)
 make fmt        # gofmt -w .

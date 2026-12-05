@@ -52,4 +52,18 @@ Not required by the assignment; exists to set up and inspect data.
 - Balances are integer cents here: it's an admin/test helper and integers are unambiguous.
   Payment amounts use the assignment's dollar-string format.
 
+## Money
+
+Integer cents (`int64`) everywhere: Go code, `BIGINT` columns. Never floats. ADR 0003.
+
+Payment `amount` string (`internal/money.ParseAmount`):
+
+- Format: ASCII digits, optionally `.` and 1–2 digits: `"12"`, `"12.5"`, `"12.50"`.
+- Must be positive: `"0"` and `"0.00"` are rejected.
+- Rejected: signs (`-1`, `+1`), whitespace, exponents (`1e3`), thousands separators (`1,000`),
+  currency signs, `"1."`, `".5"`, more than 2 decimals (`1.234`, no rounding), leading zeros
+  (`01.50`), non-ASCII digits, values above `92233720368547758.07` (int64 cents).
+- An invalid amount gives `422` (field-level validation error), like other business-rule violations.
+- The sum of all amounts in one request must also fit into int64 — checked when payments are added (phase 8).
+
 _To be extended: payment validation rules, limits, non-functional numbers._

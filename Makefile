@@ -1,7 +1,7 @@
 BIN := bin/server
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: build run test test-unit cover lint fmt clean up down reset logs db-up seed psql
+.PHONY: build run test test-unit fuzz cover lint fmt clean up down reset logs db-up seed psql
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -15,6 +15,12 @@ test:
 # Unit tests only: skips tests that need Docker/Postgres.
 test-unit:
 	go test -race -short ./...
+
+# Run every fuzz target in internal/money for FUZZTIME each (go test runs one fuzz target at a time).
+FUZZTIME ?= 60s
+fuzz:
+	go test ./internal/money/ -run '^$$' -fuzz '^FuzzParseAmount$$' -fuzztime $(FUZZTIME)
+	go test ./internal/money/ -run '^$$' -fuzz '^FuzzFormatCents$$' -fuzztime $(FUZZTIME)
 
 cover:
 	go test -race -coverprofile=coverage.out ./...

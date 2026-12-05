@@ -77,10 +77,10 @@ Done when: create a firm via `curl`, read it back; integration tests green.
 
 ## Phase 7 — Money
 
-- [ ] `internal/money`: parse `"1200.75"` → `int64` cents without floats; reject >2 decimals,
+- [x] `internal/money`: parse `"1200.75"` → `int64` cents without floats; reject >2 decimals,
       zero/negative, signs, exponents, whitespace, overflow; format cents → `"1200.75"`.
-- [ ] Exhaustive table tests + fuzz test.
-- [ ] ADR: money representation.
+- [x] Exhaustive table tests + fuzz tests (`make fuzz`).
+- [x] ADR 0003: money representation.
 
 Done when: `go test ./internal/money/...` green, fuzz runs clean for a minute.
 
