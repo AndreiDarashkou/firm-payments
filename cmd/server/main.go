@@ -53,8 +53,10 @@ func startServer(logger *slog.Logger) error {
 	defer pool.Close()
 
 	// Manual dependency injection: repository -> service -> HTTP.
-	firms := service.NewFirms(repository.NewFirms(pool))
-	handler := rest.NewRouter(logger, firms)
+	firmRepo := repository.NewFirms(pool)
+	firms := service.NewFirms(firmRepo)
+	payments := service.NewPayments(firmRepo, repository.NewPayments(pool))
+	handler := rest.NewRouter(logger, firms, payments)
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {

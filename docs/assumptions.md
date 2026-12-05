@@ -12,6 +12,7 @@ Column names follow the assignment exactly. Deviations:
 | `balance_cents`, `amount_cents` | `INTEGER` | `BIGINT` | Postgres `INTEGER` is 32-bit: max ~$21.4M per balance |
 | `firms.uuid` | `TEXT` | `TEXT NOT NULL UNIQUE` | public identifier used in requests — must resolve to one firm |
 | all columns | — | `NOT NULL` | no meaningful "unknown" values |
+| `firms.version` | — | `BIGINT NOT NULL DEFAULT 0` | optimistic locking of the balance (migration 0003) |
 
 Extra constraints, a safety net behind service-level validation:
 
@@ -37,9 +38,9 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 |---|---|
 | `400` | malformed JSON, wrong field types, unknown fields, more than one JSON value |
 | `404` | unknown or malformed firm uuid in the path |
-| `409` | uniqueness conflict (firm uuid) |
+| `409` | uniqueness conflict (firm uuid); concurrent update of the payer's balance (retry the request) |
 | `413` | body larger than 1 MiB |
-| `422` | well-formed request that breaks a business rule (validation, later: insufficient funds) |
+| `422` | well-formed request that breaks a business rule: validation, unknown firm in the body, insufficient funds |
 | `500` | unexpected error (details only in logs) |
 
 ## Firms API (auxiliary)
@@ -66,4 +67,30 @@ Payment `amount` string (`internal/money.ParseAmount`):
 - An invalid amount gives `422` (field-level validation error), like other business-rule violations.
 - The sum of all amounts in one request must also fit into int64 — checked when payments are added (phase 8).
 
-_To be extended: payment validation rules, limits, non-functional numbers._
+## Payments API
+
+`POST /payments` with the request from the assignment →
+`201 {"payer_firm_uuid": "...", "total_amount": "13251.25", "payments_count": 3}`.
+Payments have no public id, so the response summarises the batch.
+
+Validation (all `422` with `field`, nothing is stored):
+
+| Field | Rule |
+|---|---|
+| `payer_firm_uuid` | a valid uuid of an existing firm |
+| `payments` | 1–1000 items; the total must fit into int64 cents |
+| `payments[i].amount` | see Money above |
+| `payments[i].payee_firm_uuid` | a valid uuid of an existing firm, not the payer |
+| `payments[i].description` | at most 1000 characters; may be empty; stored as sent (not trimmed) |
+
+- An unknown firm in the request **body** is `422` (the request is invalid), not `404` (that is
+  for an unknown resource in the **path**).
+- Several payments to the same payee are allowed: each is stored, the payee is credited once
+  with their sum.
+- Balance lower than the total → `422 {"error": "insufficient funds"}`; an exactly equal balance is enough.
+- Atomicity: one transaction inserts all payments, debits the payer, credits the payees.
+- Concurrency: the payer is read without a lock, then debited only if its `version` is unchanged.
+  A concurrent change of the payer's balance (another payment from or to it) → `409`, nothing is
+  stored, the client may retry. Retry on the server side is an open decision (phase 9 ADR).
+
+_To be extended: limits, non-functional numbers._

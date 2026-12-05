@@ -86,19 +86,24 @@ Done when: `go test ./internal/money/...` green, fuzz runs clean for a minute.
 
 ## Phase 8 — Bulk payments (core logic)
 
-- [ ] ADR: concurrency strategy (`SELECT ... FOR UPDATE` on all involved firms ordered by id
-      vs conditional `UPDATE ... WHERE balance_cents >= total`).
-- [ ] Payments across layers (`api/rest` DTO → `service.Payments` → `repository.Payments`): validation (empty list, max size, unknown payer/payee,
+- [x] Concurrency strategy chosen by the owner: optimistic lock on the payer (`firms.version`,
+      migration 0003); all balance updates in firm id order. ADR on handling conflicts under load → phase 9.
+- [x] Payments across layers (`api/rest` DTO → `service.Payments` → `repository.Payments`): validation (empty list, max size, unknown payer/payee,
       payer == payee, duplicate payees allowed), service, repository.
-- [ ] One DB transaction per request: lock → check balance → insert payments → debit payer →
-      credit payees (aggregate per payee) → commit. Insufficient funds → `422`, success → `201`.
-- [ ] Status code table documented in `docs/assumptions.md`.
-- [ ] Sample request from the assignment works end to end and gives the expected balances.
+- [x] One DB transaction per request: read firms → check balance → debit payer (version check) and
+      credit payees (aggregated per payee), in id order → insert payments → commit.
+      Insufficient funds → `422`, lost optimistic lock → `409`, success → `201`.
+- [x] Status code table documented in `docs/assumptions.md`.
+- [x] Sample request from the assignment works end to end and gives the expected balances.
 
 Done when: sample request → `201`, balances `36748.75 / 1700.75 / 14050.50`; repeat until funds run out → `422`, no partial writes.
 
 ## Phase 9 — Concurrency & multiple instances
 
+- [ ] **ADR (owner decides): handling conflicts under load.** Smoke test on phase 8: 20 parallel
+      requests from one payer → 5×`201`, 15×`409` (correct, but most clients must retry). Options:
+      server-side retry with backoff, pessimistic `SELECT ... FOR UPDATE` in id order, conditional
+      `UPDATE ... WHERE balance_cents >= total`; whether credits should bump the payee's version.
 - [ ] **Decision point (owner):** load balancer vs API gateway. We will need authentication; depending on
       how it is done (JWT check, API keys, external IdP) it may belong in a gateway (Traefik, KrakenD, …)
       rather than in the app behind plain `nginx`. Stop here and decide together → ADR.

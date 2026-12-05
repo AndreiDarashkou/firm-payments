@@ -116,7 +116,9 @@ Update this section when the Makefile changes.
 ### Correctness (money)
 - Money is `int64` cents everywhere. Never `float64`. Parse amount strings with `internal/money` only.
 - One DB transaction per bulk request — all or nothing.
-- Concurrency strategy is defined in ADR 0002; lock rows in a **fixed order (by id)** to avoid deadlocks.
+- Concurrency: optimistic lock on the payer (`firms.version`, debit `WHERE version = $read`); every
+  balance change increments `version`. All balance updates of a transaction run in **firm id order**
+  to avoid deadlocks. Handling conflicts under load (retry, backoff, or pessimistic locking): ADR, phase 9.
 - A firm can be payer in one request and payee in another concurrently — always consider it.
 
 ### Code

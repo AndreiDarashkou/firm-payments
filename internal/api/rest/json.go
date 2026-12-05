@@ -64,6 +64,10 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "not found"})
 	case errors.Is(err, domain.ErrAlreadyExists):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "already exists"})
+	case errors.Is(err, domain.ErrInsufficientFunds):
+		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "insufficient funds"})
+	case errors.Is(err, domain.ErrConcurrentUpdate):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "concurrent update, retry the request"})
 	default:
 		logger.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal error"})

@@ -35,7 +35,7 @@ func (f *fakeFirmService) Get(_ context.Context, uuid string) (domain.Firm, erro
 }
 
 func newTestRouter(svc FirmService) http.Handler {
-	return NewRouter(slog.New(slog.DiscardHandler), svc)
+	return NewRouter(slog.New(slog.DiscardHandler), svc, &fakePaymentService{})
 }
 
 func TestCreateFirm(t *testing.T) {
