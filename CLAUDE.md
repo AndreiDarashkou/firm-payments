@@ -51,6 +51,20 @@ trigger for the split: `docs/adr/0002-layered-architecture.md`.
 Follow Effective Go / Go Code Review Comments. Layer names `api/rest`, `service`, `repository`
 are kept — they are valid Go package names.
 
+**Names state their purpose.** A package, file, type, function or variable name must make clear
+what it is or does without opening it (for humans and for AI alike); if a name needs a comment to
+explain it, rename it.
+- **Functions and methods are verbs** (or verb phrases): `Create`, `LockFirms`, `MigrateSchema`,
+  `parseAmount`, `writeError`; conversions use `toX` (`toFirmResponse`), predicates `isX`/`hasX`/`canX`.
+- **Everything else is a noun:** packages, files, types (structs, interfaces), variables, constants,
+  fields (`Firm`, `PaymentRequest`, `db_pool.go`, `totalCents`). A struct is never named by an
+  action (`CreateFirmInput`, not `CreateFirm`).
+- Go idioms that are allowed exceptions: getters are nouns without `Get` (`firm.Balance()`);
+  constructors `New`/`NewX`; single-method interfaces `-er` (`Locker`); methods required by
+  standard interfaces (`Error`, `String`, `ServeHTTP`); `main`; test names `TestX`.
+- Short names only for idiomatic, fixed meanings in small scopes: `ctx`, `tx`, `err`, `ok`, `i`,
+  `t`, `w`/`r` (HTTP), and receivers. Anything else gets a full descriptive name.
+
 - **Packages:** short, lowercase, one word, no `_` or camelCase (`repository`, not `repo_impl`).
   No `util`, `common`, `helpers`, `models` grab-bags.
 - **No stutter:** the package name is part of the identifier — `repository.Firms`,
@@ -64,7 +78,11 @@ are kept — they are valid Go package names.
   trailing punctuation; wrap with `fmt.Errorf("lock firms: %w", err)`.
 - **Receivers:** 1–2 letters, same in all methods of a type (`func (s *Payments) Create`).
 - **Getters** without `Get` (`firm.Balance()`); short local names in small scopes (`ctx`, `tx`, `err`).
-- **Files:** lowercase `snake_case.go`; tests `x_test.go`.
+- **Files:** lowercase `snake_case.go`; tests `x_test.go`. Name a file by **what it is about**, so a
+  human or an AI can tell its content from the name alone: `<area>_<subject>.go` when the subject alone
+  is ambiguous (`db_pool.go`, `db_migration.go`, not `migrate.go`); never by technology (`postgres.go`)
+  or vaguely (`utils.go`, `helpers.go`, `misc.go`). One topic per file; the test file mirrors it
+  (`db_migration.go` → `db_migration_test.go`).
 - **SQL/JSON:** columns and JSON fields `snake_case` as in the spec; Go struct fields `PascalCase`
   with explicit `json:"..."` / `db:"..."` tags.
 
@@ -130,7 +148,7 @@ Update this section when the Makefile changes.
   public API is what's being tested (`package x_test`).
 - A real-Postgres concurrency test for the payment flow is mandatory.
 - DB-backed tests use testcontainers (`postgres:18-alpine`): one container per package in `TestMain`,
-  `testDB(t)` truncates tables and skips under `testing.Short()`. Such tests don't use `t.Parallel()`.
+  `openTestDB(t)` truncates tables and skips under `testing.Short()`. Such tests don't use `t.Parallel()`.
 - Service tests use hand-written fakes of the consumer-side interfaces (no mocking library).
 - Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
 

@@ -117,6 +117,21 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 - [ ] Request size limit, timeouts, structured logging (`log/slog`), request id.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
 - [ ] `golangci-lint` in `make lint`; GitHub Actions CI (lint + test).
+- [ ] Fitness functions (architecture tests, ArchUnit analogue): enforce ADR 0002 dependency rules
+      (`api/rest` → `service` → `repository`; `domain`/`money` import nothing from the project).
+      Compare and pick: `arch-go` (YAML: dependencies, package contents, naming — closest to ArchUnit),
+      `go-arch-lint`, `depguard` (in golangci-lint), own stdlib test via `go/build`. Naming checks via
+      `revive`. Runs in `make test`/`make lint` and CI.
+
+## Phase 10a — Network security (optional, decide later)
+
+- [ ] TLS termination at the proxy/gateway (depends on the phase 9 gateway decision); HTTP → HTTPS.
+- [ ] TLS to Postgres (`sslmode=verify-full`), DB credentials from secrets, not in compose files.
+- [ ] Network isolation in compose: separate `frontend`/`backend` networks, DB and app replicas not
+      exposed on the host, only the proxy is.
+- [ ] If Kubernetes manifests are added: `NetworkPolicy` (default deny; proxy → app, app → db only),
+      optionally mTLS between services (service mesh).
+- [ ] Document the threat model and what is in/out of scope in `docs/assumptions.md` or an ADR.
 
 ## Phase 11 — Docs & delivery
 
