@@ -8,4 +8,5 @@ type Firm struct {
 	UUID         string // public identifier, canonical lowercase form
 	Name         string
 	BalanceCents int64
+	Version      int64 // incremented on every balance change; used for optimistic locking
 }
