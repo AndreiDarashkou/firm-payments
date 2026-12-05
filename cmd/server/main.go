@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AndreiDarashkou/firm-payments/internal/api/rest"
 	"github.com/AndreiDarashkou/firm-payments/internal/config"
 )
 
@@ -35,7 +36,7 @@ func run(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           http.NewServeMux(), // routes are added in the next step
+		Handler:           rest.NewRouter(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

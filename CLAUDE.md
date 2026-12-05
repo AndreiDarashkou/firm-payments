@@ -109,6 +109,7 @@ Update this section when the Makefile changes.
 ### Git
 - Small, meaningful commits — the history is part of the review.
 - **Do not commit until the owner has read the diff and said so.**
+- **Never push.** Claude only commits locally; the owner pushes to the remote.
 - Never commit secrets (`.env`).
 
 ### AI logs

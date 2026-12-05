@@ -26,9 +26,9 @@ Done when: `make build` produces a binary and `go vet ./...` is clean.
 
 ## Phase 2 — First endpoint
 
-- [ ] Router (standard library `net/http` with Go 1.22+ method patterns — no framework needed).
-- [ ] `POST /payments` returns `201`/`200` with `{}` placeholder; `GET /healthz` returns `200 {}`.
-- [ ] Router + JSON response helper in `internal/api/rest`.
+- [x] Router (standard library `net/http` with Go 1.22+ method patterns — no framework needed).
+- [x] `GET /healthz` returns `200 {}` (`POST /payments` comes with the real logic in phase 8).
+- [x] Router + JSON response helper in `internal/api/rest`.
 
 Done when: `curl -i localhost:8080/healthz` → `200` with `{}`.
 
