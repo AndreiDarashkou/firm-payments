@@ -43,7 +43,8 @@ ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered m
 `api/rest` → `service` → `repository`; all of them may use `domain` and `money`.
 `domain` imports nothing from the project. A lower layer never imports a higher one.
 When the app grows, split by domain module with the same layers inside
-(`internal/payments/{rest,service,repository}`) — do it via an ADR, not ad hoc.
+(`internal/payments/{rest,service,repository}`) — do it via an ADR, not ad hoc. Rationale and the
+trigger for the split: `docs/adr/0002-layered-architecture.md`.
 
 ## Naming conventions (Go)
 
