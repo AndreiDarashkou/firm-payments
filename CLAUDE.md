@@ -1,0 +1,120 @@
+# CLAUDE.md — Firm Payments
+
+## Project
+
+Take-home assignment (TaxDome): a web service that accepts a **bulk payment request from one firm**.
+If the payer's balance covers the sum of all payments → insert payments, debit payer, credit payees,
+return **201**. Otherwise deny the whole request → **422**. The service runs as **multiple
+load-balanced instances** on top of **PostgreSQL**, so correctness must never rely on in-memory state.
+
+- Spec: `TA Firm Payments.pdf` (source of truth), summary + decisions: `HANDOFF.md`.
+- Roadmap and current progress: `plan.md` — read it at the start of a session, tick boxes as steps finish.
+
+The owner is a Java engineer new to Go: AI writes code and tests, the owner owns the design and
+reviews every diff. Explain non-obvious Go idioms briefly (Java analogies welcome) in the reply, not in code comments.
+
+## Stack
+
+- Go (latest stable), one module, standard library `net/http` router (Go 1.22+ patterns).
+- PostgreSQL, driver `pgx/v5` (`pgxpool`), migrations `golang-migrate` (plain SQL).
+- Logging `log/slog`. Tests: `testing` + `httptest`, real Postgres for integration/concurrency tests.
+- Docker multi-stage build; `deploy/docker-compose.yml` (Postgres, app replicas, nginx).
+- Prefer commonly used libraries; adding a new dependency needs a one-line justification.
+
+## Layout
+
+```
+cmd/server/            # main: config, wiring (DI by hand), graceful shutdown
+internal/
+  config/              # settings from env
+  api/rest/            # HTTP layer: router, handlers, request/response DTOs, error mapping
+  service/             # business rules, transactions, validation
+  repository/          # persistence: SQL via pgx, one file per aggregate (firms.go, payments.go)
+  domain/              # entities and domain errors (Firm, Payment, ErrInsufficientFunds)
+  money/               # string <-> int64 cents, no floats
+migrations/            # NNNN_name.up.sql / .down.sql
+deploy/                # docker-compose.yml, nginx.conf
+scripts/               # helper scripts (transcript hook, log rendering)
+docs/                  # task.md, assumptions.md, adr/NNNN-<slug>.md
+ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered markdown
+```
+
+**Layered architecture now, domain modules later.** Dependencies point one way:
+`api/rest` → `service` → `repository`; all of them may use `domain` and `money`.
+`domain` imports nothing from the project. A lower layer never imports a higher one.
+When the app grows, split by domain module with the same layers inside
+(`internal/payments/{rest,service,repository}`) — do it via an ADR, not ad hoc.
+
+## Naming conventions (Go)
+
+Follow Effective Go / Go Code Review Comments. Layer names `api/rest`, `service`, `repository`
+are kept — they are valid Go package names.
+
+- **Packages:** short, lowercase, one word, no `_` or camelCase (`repository`, not `repo_impl`).
+  No `util`, `common`, `helpers`, `models` grab-bags.
+- **No stutter:** the package name is part of the identifier — `repository.Firms`,
+  `service.Payments`, `rest.NewRouter`, not `repository.FirmRepository`.
+- **Exported** = `PascalCase`, unexported = `camelCase`. No `I`/`Impl` prefixes or suffixes.
+- **Interfaces** are declared by the consumer (e.g. `service` declares the repository interface it
+  needs), kept small; single-method ones end in `-er` (`Locker`).
+- **Constructors:** `NewX(...)` returning `*X`; `New` when the package has one main type.
+- **Initialisms** keep case: `ID`, `UUID`, `HTTP`, `URL`, `JSON` (`PayerFirmUUID`, `firmID`).
+- **Errors:** variables `ErrX` (`ErrInsufficientFunds`), types `XError`; messages lowercase, no
+  trailing punctuation; wrap with `fmt.Errorf("lock firms: %w", err)`.
+- **Receivers:** 1–2 letters, same in all methods of a type (`func (s *Payments) Create`).
+- **Getters** without `Get` (`firm.Balance()`); short local names in small scopes (`ctx`, `tx`, `err`).
+- **Files:** lowercase `snake_case.go`; tests `x_test.go`; DB-backed tests behind a build tag
+  or `testing.Short()` (decide once, record here).
+- **SQL/JSON:** columns and JSON fields `snake_case` as in the spec; Go struct fields `PascalCase`
+  with explicit `json:"..."` / `db:"..."` tags.
+
+## Commands
+
+```bash
+make build      # go build -o bin/server ./cmd/server
+make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
+make test       # go test -race ./...
+make lint       # go vet + gofmt check (+ golangci-lint once added)
+make fmt        # gofmt -w .
+# planned: make up / down (docker compose), make demo (sample request through nginx)
+```
+
+Update this section when the Makefile changes.
+
+## Rules
+
+### Correctness (money)
+- Money is `int64` cents everywhere. Never `float64`. Parse amount strings with `internal/money` only.
+- One DB transaction per bulk request — all or nothing.
+- Concurrency strategy is defined in ADR 0002; lock rows in a **fixed order (by id)** to avoid deadlocks.
+- A firm can be payer in one request and payee in another concurrently — always consider it.
+
+### Code
+- Concise, idiomatic Go: `gofmt`, errors wrapped with `%w`, `context.Context` first arg on I/O.
+- No global state; dependencies passed explicitly from `main`.
+- Status codes and validation rules are documented in `docs/assumptions.md` — keep code and doc in sync.
+
+### Database
+- Migrations are additive only: never edit a migration that has been applied/committed; add a new one.
+
+### Tests
+- Every logic change comes with a test. Table-driven tests by default.
+- A real-Postgres concurrency test for the payment flow is mandatory.
+- Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
+
+### Design records
+- Before a new module or a large change, write an ADR `docs/adr/NNNN-<slug>.md`
+  (Context / Decision / Alternatives / Consequences, ≤ 1 page).
+
+### Git
+- Small, meaningful commits — the history is part of the review.
+- **Do not commit until the owner has read the diff and said so.**
+- Never commit secrets (`.env`).
+
+### AI logs
+- Transcripts are copied to `ai-logs/raw/` by the hook in `.claude/settings.json`; never edit them.
+- Keep sessions on-topic: no personal matters in this project's sessions.
+
+## Procedures
+
+_To be extended as the project grows (e.g. "add a migration", "add an endpoint", "run the concurrency demo")._
