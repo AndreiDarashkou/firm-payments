@@ -52,7 +52,12 @@ func TestCreatePayments(t *testing.T) {
 			wantBody:   `{"payer_firm_uuid":"` + testUUID + `","total_amount":"7450.75","payments_count":2}`,
 		},
 		{name: "malformed json", body: `{"payer_firm_uuid":`, wantStatus: http.StatusBadRequest},
-		{name: "amount as number", body: `{"payer_firm_uuid":"x","payments":[{"amount":12.5}]}`, wantStatus: http.StatusBadRequest},
+		{
+			name:       "amount as number",
+			body:       `{"payer_firm_uuid":"x","payments":[{"amount":12.5}]}`,
+			wantStatus: http.StatusBadRequest,
+			wantBody:   `{"error":"must be a string","field":"payments[0].amount"}`,
+		},
 		{name: "unknown field", body: `{"payer_firm_uuid":"x","payments":[],"currency":"USD"}`, wantStatus: http.StatusBadRequest},
 		{
 			name:       "validation error",

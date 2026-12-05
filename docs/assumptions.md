@@ -29,8 +29,9 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 
 - Request and response bodies are JSON; field names are `snake_case` as in the assignment.
 - Request bodies: one JSON object, max 1 MiB, unknown fields rejected.
-- Errors: `{"error": "<message>", "field": "<field, if any>"}`. Internal details (SQL, hosts) are
-  logged, never returned.
+- Errors: `{"error": "<message>", "field": "<field, if any>"}`. Internal details (SQL, hosts,
+  Go type names) are logged, never returned. A wrong JSON type gives `400` with the field path
+  and the expected JSON type: `{"error": "must be a string", "field": "payments[0].amount"}`.
 - Firm uuids in requests are case-insensitive and normalised to the canonical lowercase form;
   the internal `id` is never exposed.
 

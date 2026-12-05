@@ -73,7 +73,7 @@ Content-Type: application/json
   ]
 }
 
-### Amount as a number instead of a string → 400 malformed JSON
+### Amount as a number instead of a string → 400 {"error":"must be a string","field":"payments[0].amount"}
 POST {{host}}/payments
 Content-Type: application/json
 

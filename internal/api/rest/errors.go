@@ -22,6 +22,7 @@ type handlerFunc func(w http.ResponseWriter, r *http.Request) error
 type requestError struct {
 	status  int
 	message string
+	field   string // JSON path of the offending field, e.g. "payments[0].amount"; may be empty
 }
 
 func (e *requestError) Error() string { return e.message }
@@ -43,7 +44,7 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 	var valErr *domain.ValidationError
 	switch {
 	case errors.As(err, &reqErr):
-		writeJSON(w, reqErr.status, errorResponse{Error: reqErr.message})
+		writeJSON(w, reqErr.status, errorResponse{Error: reqErr.message, Field: reqErr.field})
 	case errors.As(err, &valErr):
 		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: valErr.Reason, Field: valErr.Field})
 	case errors.Is(err, domain.ErrNotFound):
