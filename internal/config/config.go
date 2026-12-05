@@ -4,13 +4,19 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
+
+// DefaultDatabaseURL points at the Postgres from deploy/docker-compose.yml, for local runs.
+const DefaultDatabaseURL = "postgres://payments:payments@localhost:5432/payments?sslmode=disable"
 
 // Config holds all runtime settings of the service.
 type Config struct {
 	HTTPAddr        string
 	ShutdownTimeout time.Duration
+	DatabaseURL     string
+	MigrateOnStart  bool
 }
 
 // Load reads the configuration from the environment, applying defaults.
@@ -18,6 +24,8 @@ func Load() (Config, error) {
 	cfg := Config{
 		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
 		ShutdownTimeout: 10 * time.Second,
+		DatabaseURL:     getEnv("DATABASE_URL", DefaultDatabaseURL),
+		MigrateOnStart:  true,
 	}
 
 	if v, ok := os.LookupEnv("SHUTDOWN_TIMEOUT"); ok {
@@ -26,6 +34,14 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("parse SHUTDOWN_TIMEOUT: %w", err)
 		}
 		cfg.ShutdownTimeout = d
+	}
+
+	if v, ok := os.LookupEnv("MIGRATE_ON_START"); ok {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse MIGRATE_ON_START: %w", err)
+		}
+		cfg.MigrateOnStart = b
 	}
 
 	return cfg, nil

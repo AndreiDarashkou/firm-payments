@@ -1,7 +1,7 @@
 BIN := bin/server
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: build run test cover lint fmt clean up down logs
+.PHONY: build run test test-unit cover lint fmt clean up down reset logs db-up seed psql
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -11,6 +11,10 @@ run:
 
 test:
 	go test -race ./...
+
+# Unit tests only: skips tests that need Docker/Postgres.
+test-unit:
+	go test -race -short ./...
 
 cover:
 	go test -race -coverprofile=coverage.out ./...
@@ -31,6 +35,20 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# Stop everything and drop the database volume.
+reset:
+	$(COMPOSE) down -v
+
+# Only Postgres, for `make run` against a local database.
+db-up:
+	$(COMPOSE) up -d --wait db
+
+seed:
+	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U payments -d payments < deploy/seed.sql
+
+psql:
+	$(COMPOSE) exec db psql -U payments -d payments
 
 logs:
 	$(COMPOSE) logs -f

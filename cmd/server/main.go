@@ -15,6 +15,7 @@ import (
 
 	"github.com/AndreiDarashkou/firm-payments/internal/api/rest"
 	"github.com/AndreiDarashkou/firm-payments/internal/config"
+	"github.com/AndreiDarashkou/firm-payments/internal/repository"
 )
 
 func main() {
@@ -26,7 +27,7 @@ func main() {
 	}
 }
 
-// start wires the process-level concerns: config, OS signals and the listening socket.
+// start wires the process-level concerns: config, OS signals, database and the listening socket.
 func start(logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -36,6 +37,19 @@ func start(logger *slog.Logger) error {
 	// Cancelled on SIGINT/SIGTERM — the signal to start a graceful shutdown.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if cfg.MigrateOnStart {
+		if err := repository.Migrate(cfg.DatabaseURL); err != nil {
+			return err
+		}
+		logger.Info("database migrations applied")
+	}
+
+	pool, err := repository.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close() // the pool is handed to repositories in the next step
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {

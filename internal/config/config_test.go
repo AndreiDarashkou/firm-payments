@@ -14,21 +14,31 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			want: Config{HTTPAddr: ":8080", ShutdownTimeout: 10 * time.Second},
+			want: defaults(),
 		},
 		{
 			name: "overrides from env",
-			env:  map[string]string{"HTTP_ADDR": ":9090", "SHUTDOWN_TIMEOUT": "3s"},
-			want: Config{HTTPAddr: ":9090", ShutdownTimeout: 3 * time.Second},
+			env: map[string]string{
+				"HTTP_ADDR":        ":9090",
+				"SHUTDOWN_TIMEOUT": "3s",
+				"DATABASE_URL":     "postgres://u:p@db:5432/x",
+				"MIGRATE_ON_START": "false",
+			},
+			want: Config{HTTPAddr: ":9090", ShutdownTimeout: 3 * time.Second, DatabaseURL: "postgres://u:p@db:5432/x"},
 		},
 		{
 			name: "empty HTTP_ADDR falls back to default",
 			env:  map[string]string{"HTTP_ADDR": ""},
-			want: Config{HTTPAddr: ":8080", ShutdownTimeout: 10 * time.Second},
+			want: defaults(),
 		},
 		{
 			name:    "invalid SHUTDOWN_TIMEOUT",
 			env:     map[string]string{"SHUTDOWN_TIMEOUT": "soon"},
+			wantErr: true,
+		},
+		{
+			name:    "invalid MIGRATE_ON_START",
+			env:     map[string]string{"MIGRATE_ON_START": "maybe"},
 			wantErr: true,
 		},
 	}
@@ -39,6 +49,8 @@ func TestLoad(t *testing.T) {
 			// variables from the outer environment don't leak in.
 			t.Setenv("HTTP_ADDR", "")
 			t.Setenv("SHUTDOWN_TIMEOUT", "10s")
+			t.Setenv("DATABASE_URL", "")
+			t.Setenv("MIGRATE_ON_START", "true")
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}
@@ -51,5 +63,14 @@ func TestLoad(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func defaults() Config {
+	return Config{
+		HTTPAddr:        ":8080",
+		ShutdownTimeout: 10 * time.Second,
+		DatabaseURL:     DefaultDatabaseURL,
+		MigrateOnStart:  true,
 	}
 }
