@@ -127,7 +127,8 @@ Update this section when the Makefile changes.
 - Status codes and validation rules are documented in `docs/assumptions.md` — keep code and doc in sync.
 - Layer contracts: `repository` translates DB errors into `domain` errors (`ErrNotFound`,
   `ErrAlreadyExists`, ...); `service` validates and returns `*domain.ValidationError`;
-  `api/rest` maps domain errors to HTTP in one place (`writeError`) and never leaks internals.
+  `api/rest` handlers return `error`; `handleErrors` maps every error to HTTP in one place
+  (`writeError`, the `@ControllerAdvice` analogue) and never leaks internals.
 - Prefer the standard library when it covers the need (e.g. `net/http` routing, `log/slog`, `uuid`).
 
 ### Database

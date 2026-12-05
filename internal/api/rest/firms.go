@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 
 	"github.com/AndreiDarashkou/firm-payments/internal/domain"
@@ -31,33 +30,32 @@ func toFirmResponse(f domain.Firm) firmResponse {
 }
 
 type firmHandlers struct {
-	svc    FirmService
-	logger *slog.Logger
+	svc FirmService
 }
 
 // create handles POST /firms.
-func (h *firmHandlers) create(w http.ResponseWriter, r *http.Request) {
+func (h *firmHandlers) create(w http.ResponseWriter, r *http.Request) error {
 	var req createFirmRequest
-	if !decodeJSON(w, r, &req) {
-		return
+	if err := decodeJSON(w, r, &req); err != nil {
+		return err
 	}
 
 	f, err := h.svc.Create(r.Context(), service.CreateFirmInput{Name: req.Name, BalanceCents: req.BalanceCents})
 	if err != nil {
-		writeError(w, r, h.logger, err)
-		return
+		return err
 	}
 
 	w.Header().Set("Location", "/firms/"+f.UUID)
 	writeJSON(w, http.StatusCreated, toFirmResponse(f))
+	return nil
 }
 
 // get handles GET /firms/{uuid}.
-func (h *firmHandlers) get(w http.ResponseWriter, r *http.Request) {
+func (h *firmHandlers) get(w http.ResponseWriter, r *http.Request) error {
 	f, err := h.svc.Get(r.Context(), r.PathValue("uuid"))
 	if err != nil {
-		writeError(w, r, h.logger, err)
-		return
+		return err
 	}
 	writeJSON(w, http.StatusOK, toFirmResponse(f))
+	return nil
 }

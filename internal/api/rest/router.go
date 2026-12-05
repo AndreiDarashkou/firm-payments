@@ -7,21 +7,27 @@ import (
 )
 
 // NewRouter registers all HTTP routes and returns the root handler.
+// Every handler returns its error; handleErrors maps errors to responses in one place.
 func NewRouter(logger *slog.Logger, firms FirmService, payments PaymentService) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", handleHealth)
+	handle := func(pattern string, h handlerFunc) {
+		mux.HandleFunc(pattern, handleErrors(logger, h))
+	}
 
-	fh := &firmHandlers{svc: firms, logger: logger}
-	mux.HandleFunc("POST /firms", fh.create)
-	mux.HandleFunc("GET /firms/{uuid}", fh.get)
+	handle("GET /healthz", handleHealth)
 
-	ph := &paymentHandlers{svc: payments, logger: logger}
-	mux.HandleFunc("POST /payments", ph.create)
+	fh := &firmHandlers{svc: firms}
+	handle("POST /firms", fh.create)
+	handle("GET /firms/{uuid}", fh.get)
+
+	ph := &paymentHandlers{svc: payments}
+	handle("POST /payments", ph.create)
 
 	return mux
 }
 
 // handleHealth reports that the process is up. It does not check dependencies yet.
-func handleHealth(w http.ResponseWriter, _ *http.Request) {
+func handleHealth(w http.ResponseWriter, _ *http.Request) error {
 	writeJSON(w, http.StatusOK, struct{}{})
+	return nil
 }
