@@ -1,7 +1,7 @@
 BIN := bin/server
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: build run test lint fmt clean up down logs
+.PHONY: build run test cover lint fmt clean up down logs
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -11,6 +11,10 @@ run:
 
 test:
 	go test -race ./...
+
+cover:
+	go test -race -coverprofile=coverage.out ./...
+	go tool cover -func=coverage.out | tail -1
 
 lint:
 	go vet ./...

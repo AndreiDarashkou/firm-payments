@@ -42,9 +42,11 @@ Done when: `make up` then `curl -i localhost:8080/healthz` → `200` from the co
 
 ## Phase 4 — Basic tests
 
-- [ ] Handler tests with `net/http/httptest` (status code, content type, body).
-- [ ] Table-driven style as the default; `testify` only if it clearly helps (decide once, note in CLAUDE.md).
-- [ ] `make test` runs `go test -race ./...`.
+- [x] Handler tests with `net/http/httptest` (status code, content type, body).
+- [x] Table-driven style, standard library only (no `testify`) — recorded in CLAUDE.md.
+- [x] Config tests; `run()` test: real server on a random port, request over TCP, graceful shutdown.
+- [x] `make cover` (coverage summary).
+- [x] `make test` runs `go test -race ./...`.
 
 Done when: `make test` is green.
 

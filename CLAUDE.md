@@ -74,6 +74,7 @@ are kept — they are valid Go package names.
 make build      # go build -o bin/server ./cmd/server
 make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
 make test       # go test -race ./...
+make cover      # tests with coverage summary
 make lint       # go vet + gofmt check (+ golangci-lint once added)
 make fmt        # gofmt -w .
 make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
@@ -101,6 +102,9 @@ Update this section when the Makefile changes.
 
 ### Tests
 - Every logic change comes with a test. Table-driven tests by default.
+- Standard library only (`testing`, `httptest`); no `testify`. Test names: `TestX` / `TestType_Method`,
+  subtests named by behaviour. Tests live next to the code (same package, white-box) unless the
+  public API is what's being tested (`package x_test`).
 - A real-Postgres concurrency test for the payment flow is mandatory.
 - Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
 

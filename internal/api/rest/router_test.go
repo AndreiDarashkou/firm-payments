@@ -7,15 +7,17 @@ import (
 	"testing"
 )
 
-func TestHealth(t *testing.T) {
+func TestRouter(t *testing.T) {
 	tests := []struct {
 		name       string
 		method     string
+		path       string
 		wantStatus int
 		wantBody   string
 	}{
-		{name: "get returns empty json", method: http.MethodGet, wantStatus: http.StatusOK, wantBody: "{}\n"},
-		{name: "post is not allowed", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
+		{name: "health returns empty json", method: http.MethodGet, path: "/healthz", wantStatus: http.StatusOK, wantBody: "{}\n"},
+		{name: "health rejects post", method: http.MethodPost, path: "/healthz", wantStatus: http.StatusMethodNotAllowed},
+		{name: "unknown route", method: http.MethodGet, path: "/nope", wantStatus: http.StatusNotFound},
 	}
 
 	router := NewRouter()
@@ -23,7 +25,7 @@ func TestHealth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, httptest.NewRequest(tt.method, "/healthz", nil))
+			router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
 
 			if rec.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
