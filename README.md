@@ -21,6 +21,15 @@ curl -i localhost:8080/healthz
 make down      # stop (make reset also drops the database volume)
 ```
 
+Try the API:
+
+```bash
+curl -s localhost:8080/firms/3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41      # a seeded firm
+curl -si -X POST localhost:8080/firms -d '{"name":"Acme Tax","balance_cents":10000}'
+```
+
+Status codes and API conventions: [`docs/assumptions.md`](docs/assumptions.md).
+
 Run the app from source against the compose database:
 
 ```bash
@@ -44,5 +53,5 @@ make lint       # go vet + gofmt check
 ## Layout
 
 `cmd/server` entry point · `internal/api/rest` HTTP · `internal/service` business logic ·
-`internal/repository` Postgres · `migrations/` SQL schema · `deploy/` compose and seed ·
+`internal/repository` Postgres · `internal/domain` entities and errors · `migrations/` SQL schema · `deploy/` compose and seed ·
 `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.

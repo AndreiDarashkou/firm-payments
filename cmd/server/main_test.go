@@ -14,6 +14,7 @@ import (
 
 // TestRun starts the real server on a random port, calls it over TCP,
 // then cancels the context and expects a clean (nil) shutdown.
+// Routes are tested in internal/api/rest; here any handler will do.
 func TestRun(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -25,17 +26,18 @@ func TestRun(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, ln, config.Config{ShutdownTimeout: time.Second}, slog.New(slog.DiscardHandler))
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
+		done <- run(ctx, ln, handler, config.Config{ShutdownTimeout: time.Second}, slog.New(slog.DiscardHandler))
 	}()
 
-	resp, err := http.Get("http://" + ln.Addr().String() + "/healthz")
+	resp, err := http.Get("http://" + ln.Addr().String() + "/")
 	if err != nil {
-		t.Fatalf("GET /healthz: %v", err)
+		t.Fatalf("GET /: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || string(body) != "{}\n" {
-		t.Fatalf("GET /healthz = %d %q, want 200 \"{}\\n\"", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusOK || string(body) != "ok" {
+		t.Fatalf("GET / = %d %q, want 200 \"ok\"", resp.StatusCode, body)
 	}
 
 	cancel()

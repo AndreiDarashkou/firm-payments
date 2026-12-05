@@ -20,7 +20,7 @@ func TestRouter(t *testing.T) {
 		{name: "unknown route", method: http.MethodGet, path: "/nope", wantStatus: http.StatusNotFound},
 	}
 
-	router := NewRouter()
+	router := newTestRouter(&fakeFirmService{})
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

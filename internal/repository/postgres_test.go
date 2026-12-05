@@ -7,54 +7,16 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-// startPostgres runs a throwaway Postgres in Docker and returns its URL.
-// DB-backed tests are skipped with `go test -short` (see `make test-unit`).
-func startPostgres(t *testing.T) string {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("needs Docker: skipped in -short mode")
-	}
-
-	ctx := context.Background()
-	ctr, err := postgres.Run(ctx, "postgres:18-alpine",
-		postgres.WithDatabase("payments"),
-		postgres.WithUsername("payments"),
-		postgres.WithPassword("payments"),
-		postgres.BasicWaitStrategies(),
-	)
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("connection string: %v", err)
-	}
-	return url
-}
-
 func TestMigrateAndSeed(t *testing.T) {
-	url := startPostgres(t)
+	pool := testDB(t)
 	ctx := context.Background()
 
-	// Second run must be a no-op (ErrNoChange is swallowed).
-	for range 2 {
-		if err := Migrate(url); err != nil {
-			t.Fatalf("Migrate: %v", err)
-		}
+	// TestMain already migrated: running again must be a no-op (ErrNoChange is swallowed).
+	if err := Migrate(testDBURL); err != nil {
+		t.Fatalf("Migrate: %v", err)
 	}
-
-	pool, err := NewPool(ctx, url)
-	if err != nil {
-		t.Fatalf("NewPool: %v", err)
-	}
-	t.Cleanup(pool.Close)
 
 	seed, err := os.ReadFile("../../deploy/seed.sql")
 	if err != nil {
@@ -87,16 +49,8 @@ func TestMigrateAndSeed(t *testing.T) {
 }
 
 func TestSchemaConstraints(t *testing.T) {
-	url := startPostgres(t)
+	pool := testDB(t)
 	ctx := context.Background()
-	if err := Migrate(url); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
-	pool, err := NewPool(ctx, url)
-	if err != nil {
-		t.Fatalf("NewPool: %v", err)
-	}
-	t.Cleanup(pool.Close)
 
 	mustExec(t, pool, `INSERT INTO firms (id, name, balance_cents, uuid) VALUES (1, 'A', 100, 'a'), (2, 'B', 0, 'b')`)
 
@@ -138,12 +92,5 @@ func TestMigrateURL(t *testing.T) {
 		if got := migrateURL(in); got != want {
 			t.Errorf("migrateURL(%q) = %q, want %q", in, got, want)
 		}
-	}
-}
-
-func mustExec(t *testing.T, pool *pgxpool.Pool, sql string) {
-	t.Helper()
-	if _, err := pool.Exec(context.Background(), sql); err != nil {
-		t.Fatalf("exec %q: %v", sql, err)
 	}
 }

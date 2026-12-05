@@ -16,6 +16,7 @@ import (
 	"github.com/AndreiDarashkou/firm-payments/internal/api/rest"
 	"github.com/AndreiDarashkou/firm-payments/internal/config"
 	"github.com/AndreiDarashkou/firm-payments/internal/repository"
+	"github.com/AndreiDarashkou/firm-payments/internal/service"
 )
 
 func main() {
@@ -49,21 +50,25 @@ func start(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close() // the pool is handed to repositories in the next step
+	defer pool.Close()
+
+	// Manual dependency injection: repository -> service -> HTTP.
+	firms := service.NewFirms(repository.NewFirms(pool))
+	handler := rest.NewRouter(logger, firms)
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
 	}
 
-	return run(ctx, ln, cfg, logger)
+	return run(ctx, ln, handler, cfg, logger)
 }
 
 // run serves HTTP on ln until ctx is cancelled, then shuts down gracefully:
 // it stops accepting connections and waits for in-flight requests up to cfg.ShutdownTimeout.
-func run(ctx context.Context, ln net.Listener, cfg config.Config, logger *slog.Logger) error {
+func run(ctx context.Context, ln net.Listener, handler http.Handler, cfg config.Config, logger *slog.Logger) error {
 	srv := &http.Server{
-		Handler:           rest.NewRouter(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

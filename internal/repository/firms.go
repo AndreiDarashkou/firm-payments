@@ -1,0 +1,57 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/AndreiDarashkou/firm-payments/internal/domain"
+)
+
+// SQLSTATE codes we map to domain errors.
+const pgUniqueViolation = "23505"
+
+// Firms stores firms in Postgres.
+type Firms struct {
+	pool *pgxpool.Pool
+}
+
+// NewFirms returns a firm repository on top of pool.
+func NewFirms(pool *pgxpool.Pool) *Firms {
+	return &Firms{pool: pool}
+}
+
+// Create inserts f (its ID is ignored) and returns it with the assigned ID.
+func (r *Firms) Create(ctx context.Context, f domain.Firm) (domain.Firm, error) {
+	err := r.pool.QueryRow(ctx,
+		`INSERT INTO firms (name, balance_cents, uuid) VALUES ($1, $2, $3) RETURNING id`,
+		f.Name, f.BalanceCents, f.UUID,
+	).Scan(&f.ID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation && pgErr.ConstraintName == "firms_uuid_key" {
+			return domain.Firm{}, domain.ErrAlreadyExists
+		}
+		return domain.Firm{}, fmt.Errorf("insert firm: %w", err)
+	}
+	return f, nil
+}
+
+// GetByUUID returns the firm with the given uuid or domain.ErrNotFound.
+func (r *Firms) GetByUUID(ctx context.Context, uuid string) (domain.Firm, error) {
+	var f domain.Firm
+	err := r.pool.QueryRow(ctx,
+		`SELECT id, uuid, name, balance_cents FROM firms WHERE uuid = $1`, uuid,
+	).Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Firm{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Firm{}, fmt.Errorf("select firm: %w", err)
+	}
+	return f, nil
+}

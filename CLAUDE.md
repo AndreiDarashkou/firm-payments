@@ -100,6 +100,10 @@ Update this section when the Makefile changes.
 - Concise, idiomatic Go: `gofmt`, errors wrapped with `%w`, `context.Context` first arg on I/O.
 - No global state; dependencies passed explicitly from `main`.
 - Status codes and validation rules are documented in `docs/assumptions.md` — keep code and doc in sync.
+- Layer contracts: `repository` translates DB errors into `domain` errors (`ErrNotFound`,
+  `ErrAlreadyExists`, ...); `service` validates and returns `*domain.ValidationError`;
+  `api/rest` maps domain errors to HTTP in one place (`writeError`) and never leaks internals.
+- Prefer the standard library when it covers the need (e.g. `net/http` routing, `log/slog`, `uuid`).
 
 ### Database
 - Migrations are additive only: never edit a migration that has been applied/committed; add a new one.
@@ -114,7 +118,9 @@ Update this section when the Makefile changes.
   subtests named by behaviour. Tests live next to the code (same package, white-box) unless the
   public API is what's being tested (`package x_test`).
 - A real-Postgres concurrency test for the payment flow is mandatory.
-- DB-backed tests use testcontainers (`postgres:18-alpine`) and call `t.Skip` under `testing.Short()`.
+- DB-backed tests use testcontainers (`postgres:18-alpine`): one container per package in `TestMain`,
+  `testDB(t)` truncates tables and skips under `testing.Short()`. Such tests don't use `t.Parallel()`.
+- Service tests use hand-written fakes of the consumer-side interfaces (no mocking library).
 - Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
 
 ### Design records

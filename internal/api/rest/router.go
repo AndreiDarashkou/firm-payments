@@ -2,13 +2,19 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 )
 
 // NewRouter registers all HTTP routes and returns the root handler.
-func NewRouter() http.Handler {
+func NewRouter(logger *slog.Logger, firms FirmService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
+
+	fh := &firmHandlers{svc: firms, logger: logger}
+	mux.HandleFunc("POST /firms", fh.create)
+	mux.HandleFunc("GET /firms/{uuid}", fh.get)
+
 	return mux
 }
 

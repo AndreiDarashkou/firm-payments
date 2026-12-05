@@ -66,10 +66,12 @@ Done when: `make up` → tables exist and seeded (`psql ... -c 'select * from fi
 
 ## Phase 6 — Firms: first vertical slice (API → service → repository)
 
-- [ ] `domain.Firm`, `repository.Firms` (pgx), `service.Firms`, handlers in `api/rest`:
+- [x] `domain.Firm`, `repository.Firms` (pgx), `service.Firms`, handlers in `api/rest`:
       `POST /firms` (create), `GET /firms/{uuid}` (read, handy for verifying balances).
-- [ ] Validation + error mapping (400 malformed JSON, 422 invalid fields, 404 unknown firm, 409 duplicate uuid).
-- [ ] Integration tests against real Postgres (`testcontainers-go` or the compose DB).
+- [x] Validation + error mapping (400 malformed JSON, 422 invalid fields, 404 unknown firm, 409 duplicate uuid,
+      413 body > 1 MiB) — documented in `docs/assumptions.md`.
+- [x] Unit tests for service (fake store) and handlers (fake service); repository tests on real Postgres
+      (one testcontainers instance per package, tables truncated per test).
 
 Done when: create a firm via `curl`, read it back; integration tests green.
 
