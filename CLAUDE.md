@@ -83,6 +83,9 @@ explain it, rename it.
   is ambiguous (`db_pool.go`, `db_migration.go`, not `migrate.go`); never by technology (`postgres.go`)
   or vaguely (`utils.go`, `helpers.go`, `misc.go`). One topic per file; the test file mirrors it
   (`db_migration.go` → `db_migration_test.go`).
+  File names are read together with the package path (`money/amount.go`): a short name is fine
+  when the package is small and focused. If a package needs long file names to stay navigable,
+  split it into subpackages instead.
 - **SQL/JSON:** columns and JSON fields `snake_case` as in the spec; Go struct fields `PascalCase`
   with explicit `json:"..."` / `db:"..."` tags.
 
