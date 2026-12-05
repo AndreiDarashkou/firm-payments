@@ -1,0 +1,39 @@
+// Package config loads service settings from environment variables.
+package config
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+// Config holds all runtime settings of the service.
+type Config struct {
+	HTTPAddr        string
+	ShutdownTimeout time.Duration
+}
+
+// Load reads the configuration from the environment, applying defaults.
+func Load() (Config, error) {
+	cfg := Config{
+		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
+		ShutdownTimeout: 10 * time.Second,
+	}
+
+	if v, ok := os.LookupEnv("SHUTDOWN_TIMEOUT"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse SHUTDOWN_TIMEOUT: %w", err)
+		}
+		cfg.ShutdownTimeout = d
+	}
+
+	return cfg, nil
+}
+
+func getEnv(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && v != "" {
+		return v
+	}
+	return fallback
+}
