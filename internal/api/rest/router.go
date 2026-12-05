@@ -9,7 +9,7 @@ import (
 // NewRouter registers all HTTP routes and returns the root handler.
 func NewRouter(logger *slog.Logger, firms FirmService) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /healthz", handleHealth)
 
 	fh := &firmHandlers{svc: firms, logger: logger}
 	mux.HandleFunc("POST /firms", fh.create)
@@ -18,7 +18,7 @@ func NewRouter(logger *slog.Logger, firms FirmService) http.Handler {
 	return mux
 }
 
-// health reports that the process is up. It does not check dependencies yet.
-func health(w http.ResponseWriter, _ *http.Request) {
+// handleHealth reports that the process is up. It does not check dependencies yet.
+func handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }

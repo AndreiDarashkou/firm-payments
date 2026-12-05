@@ -15,7 +15,7 @@ import (
 // TestRun starts the real server on a random port, calls it over TCP,
 // then cancels the context and expects a clean (nil) shutdown.
 // Routes are tested in internal/api/rest; here any handler will do.
-func TestRun(t *testing.T) {
+func TestRunServer(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestRun(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
-		done <- run(ctx, ln, handler, config.Config{ShutdownTimeout: time.Second}, slog.New(slog.DiscardHandler))
+		done <- runServer(ctx, ln, handler, config.Config{ShutdownTimeout: time.Second}, slog.New(slog.DiscardHandler))
 	}()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/")
@@ -44,9 +44,9 @@ func TestRun(t *testing.T) {
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("run returned %v, want nil", err)
+			t.Fatalf("runServer returned %v, want nil", err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("run did not return after context cancel")
+		t.Fatal("runServer did not return after context cancel")
 	}
 }

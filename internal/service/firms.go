@@ -21,8 +21,8 @@ type FirmStore interface {
 	GetByUUID(ctx context.Context, uuid string) (domain.Firm, error)
 }
 
-// CreateFirm is the input for Firms.Create.
-type CreateFirm struct {
+// CreateFirmInput is the input for Firms.Create.
+type CreateFirmInput struct {
 	Name         string
 	BalanceCents int64
 }
@@ -39,7 +39,7 @@ func NewFirms(store FirmStore) *Firms {
 }
 
 // Create validates the input and stores a new firm with a generated uuid.
-func (s *Firms) Create(ctx context.Context, in CreateFirm) (domain.Firm, error) {
+func (s *Firms) Create(ctx context.Context, in CreateFirmInput) (domain.Firm, error) {
 	name := strings.TrimSpace(in.Name)
 	switch {
 	case name == "":
@@ -60,7 +60,7 @@ func (s *Firms) Create(ctx context.Context, in CreateFirm) (domain.Firm, error) 
 // Get returns the firm with the given public uuid. A malformed uuid can't match
 // any firm, so it is reported as domain.ErrNotFound.
 func (s *Firms) Get(ctx context.Context, firmUUID string) (domain.Firm, error) {
-	canonical, ok := CanonicalUUID(firmUUID)
+	canonical, ok := CanonicalizeUUID(firmUUID)
 	if !ok {
 		return domain.Firm{}, domain.ErrNotFound
 	}
@@ -71,9 +71,9 @@ func (s *Firms) Get(ctx context.Context, firmUUID string) (domain.Firm, error) {
 	return f, nil
 }
 
-// CanonicalUUID parses s and returns it in canonical lowercase form, so that
+// CanonicalizeUUID parses s and returns it in canonical lowercase form, so that
 // "3F1C9A2E-..." and "3f1c9a2e-..." find the same firm.
-func CanonicalUUID(s string) (string, bool) {
+func CanonicalizeUUID(s string) (string, bool) {
 	u, err := uuid.Parse(s)
 	if err != nil {
 		return "", false

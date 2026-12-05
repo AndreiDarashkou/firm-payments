@@ -20,11 +20,11 @@ const testUUID = "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41"
 type fakeFirmService struct {
 	firm    domain.Firm
 	err     error
-	gotIn   service.CreateFirm
+	gotIn   service.CreateFirmInput
 	gotUUID string
 }
 
-func (f *fakeFirmService) Create(_ context.Context, in service.CreateFirm) (domain.Firm, error) {
+func (f *fakeFirmService) Create(_ context.Context, in service.CreateFirmInput) (domain.Firm, error) {
 	f.gotIn = in
 	return f.firm, f.err
 }
@@ -99,7 +99,7 @@ func TestCreateFirm(t *testing.T) {
 				if loc := rec.Header().Get("Location"); loc != "/firms/"+testUUID {
 					t.Errorf("Location = %q", loc)
 				}
-				if want := (service.CreateFirm{Name: "Pinecrest", BalanceCents: 5000000}); svc.gotIn != want {
+				if want := (service.CreateFirmInput{Name: "Pinecrest", BalanceCents: 5000000}); svc.gotIn != want {
 					t.Errorf("service got %+v, want %+v", svc.gotIn, want)
 				}
 			}

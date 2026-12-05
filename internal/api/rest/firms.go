@@ -11,7 +11,7 @@ import (
 
 // FirmService is what the firm handlers need from the service layer.
 type FirmService interface {
-	Create(ctx context.Context, in service.CreateFirm) (domain.Firm, error)
+	Create(ctx context.Context, in service.CreateFirmInput) (domain.Firm, error)
 	Get(ctx context.Context, uuid string) (domain.Firm, error)
 }
 
@@ -42,7 +42,7 @@ func (h *firmHandlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := h.svc.Create(r.Context(), service.CreateFirm{Name: req.Name, BalanceCents: req.BalanceCents})
+	f, err := h.svc.Create(r.Context(), service.CreateFirmInput{Name: req.Name, BalanceCents: req.BalanceCents})
 	if err != nil {
 		writeError(w, r, h.logger, err)
 		return

@@ -47,29 +47,29 @@ const testUUID = "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41"
 func TestFirms_Create(t *testing.T) {
 	tests := []struct {
 		name      string
-		in        CreateFirm
+		in        CreateFirmInput
 		want      domain.Firm
 		wantField string // non-empty: expect a ValidationError for this field
 	}{
 		{
 			name: "valid, name trimmed",
-			in:   CreateFirm{Name: "  Pinecrest CPA Group ", BalanceCents: 5000000},
+			in:   CreateFirmInput{Name: "  Pinecrest CPA Group ", BalanceCents: 5000000},
 			want: domain.Firm{ID: 1, UUID: testUUID, Name: "Pinecrest CPA Group", BalanceCents: 5000000},
 		},
 		{
 			name: "zero balance is allowed",
-			in:   CreateFirm{Name: "New Firm"},
+			in:   CreateFirmInput{Name: "New Firm"},
 			want: domain.Firm{ID: 1, UUID: testUUID, Name: "New Firm"},
 		},
 		{
 			name: "max length counted in characters, not bytes",
-			in:   CreateFirm{Name: strings.Repeat("ж", MaxFirmNameLength)},
+			in:   CreateFirmInput{Name: strings.Repeat("ж", MaxFirmNameLength)},
 			want: domain.Firm{ID: 1, UUID: testUUID, Name: strings.Repeat("ж", MaxFirmNameLength)},
 		},
-		{name: "empty name", in: CreateFirm{Name: ""}, wantField: "name"},
-		{name: "blank name", in: CreateFirm{Name: " \t\n"}, wantField: "name"},
-		{name: "name too long", in: CreateFirm{Name: strings.Repeat("a", MaxFirmNameLength+1)}, wantField: "name"},
-		{name: "negative balance", in: CreateFirm{Name: "A", BalanceCents: -1}, wantField: "balance_cents"},
+		{name: "empty name", in: CreateFirmInput{Name: ""}, wantField: "name"},
+		{name: "blank name", in: CreateFirmInput{Name: " \t\n"}, wantField: "name"},
+		{name: "name too long", in: CreateFirmInput{Name: strings.Repeat("a", MaxFirmNameLength+1)}, wantField: "name"},
+		{name: "negative balance", in: CreateFirmInput{Name: "A", BalanceCents: -1}, wantField: "balance_cents"},
 	}
 
 	for _, tt := range tests {
@@ -99,16 +99,16 @@ func TestFirms_Create(t *testing.T) {
 func TestFirms_Create_GeneratesUUID(t *testing.T) {
 	svc := NewFirms(newFakeFirmStore())
 
-	a, err := svc.Create(context.Background(), CreateFirm{Name: "A"})
+	a, err := svc.Create(context.Background(), CreateFirmInput{Name: "A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(context.Background(), CreateFirm{Name: "B"})
+	b, err := svc.Create(context.Background(), CreateFirmInput{Name: "B"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if c, ok := CanonicalUUID(a.UUID); !ok || c != a.UUID {
+	if c, ok := CanonicalizeUUID(a.UUID); !ok || c != a.UUID {
 		t.Errorf("uuid %q is not in canonical form", a.UUID)
 	}
 	if a.UUID == b.UUID {
@@ -120,7 +120,7 @@ func TestFirms_Create_StoreErrorIsWrapped(t *testing.T) {
 	store := newFakeFirmStore()
 	store.createErr = domain.ErrAlreadyExists
 
-	_, err := NewFirms(store).Create(context.Background(), CreateFirm{Name: "A"})
+	_, err := NewFirms(store).Create(context.Background(), CreateFirmInput{Name: "A"})
 	if !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Fatalf("err = %v, want it to wrap ErrAlreadyExists", err)
 	}

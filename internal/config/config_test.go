@@ -14,7 +14,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			want: defaults(),
+			want: defaultConfig(),
 		},
 		{
 			name: "overrides from env",
@@ -29,7 +29,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "empty HTTP_ADDR falls back to default",
 			env:  map[string]string{"HTTP_ADDR": ""},
-			want: defaults(),
+			want: defaultConfig(),
 		},
 		{
 			name:    "invalid SHUTDOWN_TIMEOUT",
@@ -66,7 +66,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-func defaults() Config {
+func defaultConfig() Config {
 	return Config{
 		HTTPAddr:        ":8080",
 		ShutdownTimeout: 10 * time.Second,

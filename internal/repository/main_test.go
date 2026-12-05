@@ -21,7 +21,7 @@ var (
 func TestMain(m *testing.M) {
 	flag.Parse() // testing.Short() needs parsed flags
 	if testing.Short() {
-		os.Exit(m.Run()) // DB tests skip themselves via testDB
+		os.Exit(m.Run()) // DB tests skip themselves via openTestDB
 	}
 
 	cleanup, err := setupPostgres()
@@ -56,17 +56,17 @@ func setupPostgres() (cleanup func(), err error) {
 	if testDBURL, err = ctr.ConnectionString(ctx, "sslmode=disable"); err != nil {
 		return cleanup, err
 	}
-	if err = Migrate(testDBURL); err != nil {
+	if err = MigrateSchema(testDBURL); err != nil {
 		return cleanup, err
 	}
 	testPool, err = NewPool(ctx, testDBURL)
 	return cleanup, err
 }
 
-// testDB returns the shared pool with all tables emptied and ids restarted.
+// openTestDB returns the shared pool with all tables emptied and ids restarted.
 // Tests using it must not run in parallel (no t.Parallel).
 // It skips the test in -short mode (no Docker).
-func testDB(t *testing.T) *pgxpool.Pool {
+func openTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("needs Docker: skipped in -short mode")

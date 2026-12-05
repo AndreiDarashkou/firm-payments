@@ -22,14 +22,14 @@ import (
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
-	if err := start(logger); err != nil {
+	if err := startServer(logger); err != nil {
 		logger.Error("server stopped with error", "err", err)
 		os.Exit(1)
 	}
 }
 
-// start wires the process-level concerns: config, OS signals, database and the listening socket.
-func start(logger *slog.Logger) error {
+// startServer wires the process-level concerns: config, OS signals, database and the listening socket.
+func startServer(logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -40,7 +40,7 @@ func start(logger *slog.Logger) error {
 	defer stop()
 
 	if cfg.MigrateOnStart {
-		if err := repository.Migrate(cfg.DatabaseURL); err != nil {
+		if err := repository.MigrateSchema(cfg.DatabaseURL); err != nil {
 			return err
 		}
 		logger.Info("database migrations applied")
@@ -61,12 +61,12 @@ func start(logger *slog.Logger) error {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
 	}
 
-	return run(ctx, ln, handler, cfg, logger)
+	return runServer(ctx, ln, handler, cfg, logger)
 }
 
-// run serves HTTP on ln until ctx is cancelled, then shuts down gracefully:
+// runServer serves HTTP on ln until ctx is cancelled, then shuts down gracefully:
 // it stops accepting connections and waits for in-flight requests up to cfg.ShutdownTimeout.
-func run(ctx context.Context, ln net.Listener, handler http.Handler, cfg config.Config, logger *slog.Logger) error {
+func runServer(ctx context.Context, ln net.Listener, handler http.Handler, cfg config.Config, logger *slog.Logger) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,

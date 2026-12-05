@@ -9,7 +9,7 @@ import (
 )
 
 func TestFirms_CreateAndGet(t *testing.T) {
-	repo := NewFirms(testDB(t))
+	repo := NewFirms(openTestDB(t))
 	ctx := context.Background()
 
 	in := domain.Firm{ID: 999, UUID: "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41", Name: "Pinecrest", BalanceCents: 5000000}
@@ -31,7 +31,7 @@ func TestFirms_CreateAndGet(t *testing.T) {
 }
 
 func TestFirms_Create_DuplicateUUID(t *testing.T) {
-	repo := NewFirms(testDB(t))
+	repo := NewFirms(openTestDB(t))
 	ctx := context.Background()
 
 	f := domain.Firm{UUID: "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41", Name: "A"}
@@ -45,7 +45,7 @@ func TestFirms_Create_DuplicateUUID(t *testing.T) {
 }
 
 func TestFirms_Create_NegativeBalanceRejectedByDB(t *testing.T) {
-	repo := NewFirms(testDB(t))
+	repo := NewFirms(openTestDB(t))
 
 	_, err := repo.Create(context.Background(), domain.Firm{UUID: "u", Name: "A", BalanceCents: -1})
 	if err == nil || errors.Is(err, domain.ErrAlreadyExists) {
@@ -54,7 +54,7 @@ func TestFirms_Create_NegativeBalanceRejectedByDB(t *testing.T) {
 }
 
 func TestFirms_GetByUUID_NotFound(t *testing.T) {
-	repo := NewFirms(testDB(t))
+	repo := NewFirms(openTestDB(t))
 
 	if _, err := repo.GetByUUID(context.Background(), "8b2e4c71-0d3a-4f6e-b1c9-5a7d2e9f4c10"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
