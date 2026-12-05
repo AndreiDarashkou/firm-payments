@@ -99,7 +99,12 @@ Done when: sample request → `201`, balances `36748.75 / 1700.75 / 14050.50`; r
 
 ## Phase 9 — Concurrency & multiple instances
 
-- [ ] docker-compose: 2–3 `app` replicas behind `nginx`.
+- [ ] **Decision point (owner):** load balancer vs API gateway. We will need authentication; depending on
+      how it is done (JWT check, API keys, external IdP) it may belong in a gateway (Traefik, KrakenD, …)
+      rather than in the app behind plain `nginx`. Stop here and decide together → ADR.
+- [ ] docker-compose: 2–3 `app` replicas behind the chosen proxy (`nginx` unless decided otherwise).
+- [ ] Connection pool sized explicitly: `pool_max_conns` in `DATABASE_URL` in compose; numbers justified
+      in `docs/assumptions.md` (replicas × pool ≤ Postgres `max_connections`; `FOR UPDATE` waits hold a connection).
 - [ ] Concurrency tests on real Postgres: N parallel requests from one payer (no overdraft, total
       money conserved), A→B and B→A in parallel (no deadlock), hot payee.
 - [ ] Same scenario driven through nginx (`make demo`).
@@ -117,6 +122,9 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 
 - [ ] `docs/task.md`, complete `docs/assumptions.md` (status codes, our own non-functional numbers), remaining ADRs
       (language choice, concurrency, money, non-functional assumptions, testing strategy).
+- [ ] `api/openapi.yaml` (OpenAPI 3.1), written by hand, spec-first without codegen: endpoints
+      `POST /firms`, `GET /firms/{uuid}`, `POST /payments`, all status codes from `docs/assumptions.md`.
+      Optionally serve Swagger UI as static files.
 - [ ] Render AI logs to `ai-logs/rendered/`.
 - [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.

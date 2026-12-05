@@ -107,7 +107,17 @@ Update this section when the Makefile changes.
 - Prefer the standard library when it covers the need (e.g. `net/http` routing, `log/slog`, `uuid`).
 
 ### Database
-- Migrations are additive only: never edit a migration that has been applied/committed; add a new one.
+- **Never edit an existing migration script** — only add new ones (golang-migrate has no checksums,
+  so nothing else will catch it).
+- **Backward-compatible changes only (expand/contract):** old and new app versions run side by side
+  during a rollout. To change a column: add the new column → code works with both (writes both,
+  reads new with fallback) → backfill → drop the old column in a later migration/release. A rename
+  is done the same way (add new, dual-write, drop old) — never `RENAME COLUMN`/`RENAME TABLE` in place.
+- **Indexes** only on a table created in the same migration or on a table with few rows. The owner
+  must confirm this before the migration is written, and the script must carry a comment saying so,
+  e.g. `-- index on existing table: ~N rows, confirmed by <owner>, <date>`.
+  Indexes on large tables never go into migrations (not even `CREATE INDEX CONCURRENTLY`): a DBA
+  applies them separately.
 - Files `migrations/NNNN_name.{up,down}.sql`, embedded in the binary, applied on start (ADR 0001).
 - Name constraints explicitly (`<table>_<what>`) — errors are mapped by constraint name.
 - Schema deviations from the assignment go to `docs/assumptions.md`.
