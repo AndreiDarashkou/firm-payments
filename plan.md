@@ -1,6 +1,6 @@
 # Plan — Firm Payments
 
-Bulk payment service in Go (see `TA Firm Payments.pdf`, summary in `HANDOFF.md`).
+Bulk payment service in Go (see `TA Firm Payments.pdf`; decisions in `docs/assumptions.md` and `docs/adr/`).
 Each step ends in a working, verifiable state and one or more small commits.
 Tick a box only after its "Done when" check has actually been run.
 
@@ -148,4 +148,4 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 - [ ] Render AI logs to `ai-logs/rendered/`.
 - [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.
-- [ ] Remove `HANDOFF.md` once its content lives in the docs above.
+- [x] Remove `HANDOFF.md` (removed by the owner; the original is in git history).

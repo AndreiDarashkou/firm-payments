@@ -7,7 +7,7 @@ If the payer's balance covers the sum of all payments → insert payments, debit
 return **201**. Otherwise deny the whole request → **422**. The service runs as **multiple
 load-balanced instances** on top of **PostgreSQL**, so correctness must never rely on in-memory state.
 
-- Spec: `TA Firm Payments.pdf` (source of truth), summary + decisions: `HANDOFF.md`.
+- Spec: `TA Firm Payments.pdf` (source of truth); decisions: `docs/assumptions.md`, `docs/adr/`.
 - Roadmap and current progress: `plan.md` — read it at the start of a session, tick boxes as steps finish.
 
 The owner is a Java engineer new to Go: AI writes code and tests, the owner owns the design and
