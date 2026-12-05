@@ -52,15 +52,15 @@ Done when: `make test` is green.
 
 ## Phase 5 — PostgreSQL & migrations
 
-- [ ] Driver: `pgx/v5` (`pgxpool`). Migrations: `golang-migrate` (SQL files in `migrations/`).
-- [ ] `0001_create_firms`, `0002_create_payments` — schema from the assignment
+- [x] Driver: `pgx/v5` (`pgxpool`). Migrations: `golang-migrate` (SQL files in `migrations/`, embedded). ADR 0001.
+- [x] `0001_create_firms`, `0002_create_payments` — schema from the assignment
       (`firms(id, name, balance_cents, uuid)`, `payments(id, payer_firm_id, payee_firm_id, amount_cents, description)`).
-      Additions to discuss: `BIGINT` for cents, `UNIQUE(uuid)`, FKs, `CHECK (balance_cents >= 0)`,
-      `CHECK (amount_cents > 0)`, index on `payments(payer_firm_id)` / `(payee_firm_id)`.
-- [ ] Seed migration/script with the three sample firms.
-- [ ] Postgres service in docker-compose; app waits for healthy DB and runs migrations on start
-      (or a separate `migrate` one-shot service — decide in ADR).
-- [ ] Config from env (`DATABASE_URL`).
+      Deviations (BIGINT, UNIQUE(uuid), FKs, CHECKs, indexes) documented in `docs/assumptions.md`.
+- [x] Seed script `deploy/seed.sql` (`make seed`), not a migration.
+- [x] Postgres service in docker-compose; app waits for healthy DB and runs migrations on start.
+- [x] Config from env (`DATABASE_URL`, `MIGRATE_ON_START`).
+- [x] DB tests with testcontainers (migrations idempotent, seed, constraints); `make test-unit` skips them.
+- [x] README with run/build/test instructions.
 
 Done when: `make up` → tables exist and seeded (`psql ... -c 'select * from firms'`).
 
@@ -78,13 +78,13 @@ Done when: create a firm via `curl`, read it back; integration tests green.
 - [ ] `internal/money`: parse `"1200.75"` → `int64` cents without floats; reject >2 decimals,
       zero/negative, signs, exponents, whitespace, overflow; format cents → `"1200.75"`.
 - [ ] Exhaustive table tests + fuzz test.
-- [ ] ADR 0003 money representation.
+- [ ] ADR: money representation.
 
 Done when: `go test ./internal/money/...` green, fuzz runs clean for a minute.
 
 ## Phase 8 — Bulk payments (core logic)
 
-- [ ] ADR 0002 concurrency strategy (`SELECT ... FOR UPDATE` on all involved firms ordered by id
+- [ ] ADR: concurrency strategy (`SELECT ... FOR UPDATE` on all involved firms ordered by id
       vs conditional `UPDATE ... WHERE balance_cents >= total`).
 - [ ] Payments across layers (`api/rest` DTO → `service.Payments` → `repository.Payments`): validation (empty list, max size, unknown payer/payee,
       payer == payee, duplicate payees allowed), service, repository.
@@ -113,7 +113,8 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 
 ## Phase 11 — Docs & delivery
 
-- [ ] `docs/task.md`, `docs/assumptions.md` (our own non-functional numbers), ADRs 0001–0005.
+- [ ] `docs/task.md`, complete `docs/assumptions.md` (status codes, our own non-functional numbers), remaining ADRs
+      (language choice, concurrency, money, non-functional assumptions, testing strategy).
 - [ ] Render AI logs to `ai-logs/rendered/`.
 - [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.

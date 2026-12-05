@@ -63,8 +63,7 @@ are kept — they are valid Go package names.
   trailing punctuation; wrap with `fmt.Errorf("lock firms: %w", err)`.
 - **Receivers:** 1–2 letters, same in all methods of a type (`func (s *Payments) Create`).
 - **Getters** without `Get` (`firm.Balance()`); short local names in small scopes (`ctx`, `tx`, `err`).
-- **Files:** lowercase `snake_case.go`; tests `x_test.go`; DB-backed tests behind a build tag
-  or `testing.Short()` (decide once, record here).
+- **Files:** lowercase `snake_case.go`; tests `x_test.go`.
 - **SQL/JSON:** columns and JSON fields `snake_case` as in the spec; Go struct fields `PascalCase`
   with explicit `json:"..."` / `db:"..."` tags.
 
@@ -73,11 +72,16 @@ are kept — they are valid Go package names.
 ```bash
 make build      # go build -o bin/server ./cmd/server
 make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
-make test       # go test -race ./...
+make test       # go test -race ./... (DB tests start Postgres via testcontainers: Docker needed)
+make test-unit  # go test -race -short ./... (no Docker)
 make cover      # tests with coverage summary
 make lint       # go vet + gofmt check (+ golangci-lint once added)
 make fmt        # gofmt -w .
 make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
+make reset      # down + drop the DB volume
+make db-up      # only Postgres (for `make run`)
+make seed       # load sample firms (deploy/seed.sql)
+make psql       # psql shell in the db container
 make logs       # follow container logs
 # planned: make demo (sample request through nginx)
 ```
@@ -99,6 +103,10 @@ Update this section when the Makefile changes.
 
 ### Database
 - Migrations are additive only: never edit a migration that has been applied/committed; add a new one.
+- Files `migrations/NNNN_name.{up,down}.sql`, embedded in the binary, applied on start (ADR 0001).
+- Name constraints explicitly (`<table>_<what>`) — errors are mapped by constraint name.
+- Schema deviations from the assignment go to `docs/assumptions.md`.
+- Seed/demo data lives in `deploy/seed.sql`, never in migrations.
 
 ### Tests
 - Every logic change comes with a test. Table-driven tests by default.
@@ -106,6 +114,7 @@ Update this section when the Makefile changes.
   subtests named by behaviour. Tests live next to the code (same package, white-box) unless the
   public API is what's being tested (`package x_test`).
 - A real-Postgres concurrency test for the payment flow is mandatory.
+- DB-backed tests use testcontainers (`postgres:18-alpine`) and call `t.Skip` under `testing.Short()`.
 - Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
 
 ### Design records
