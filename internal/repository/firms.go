@@ -45,8 +45,8 @@ func (r *Firms) Create(ctx context.Context, f domain.Firm) (domain.Firm, error) 
 func (r *Firms) GetByUUID(ctx context.Context, uuid string) (domain.Firm, error) {
 	var f domain.Firm
 	err := r.pool.QueryRow(ctx,
-		`SELECT id, uuid, name, balance_cents FROM firms WHERE uuid = $1`, uuid,
-	).Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents)
+		`SELECT id, uuid, name, balance_cents, version FROM firms WHERE uuid = $1`, uuid,
+	).Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents, &f.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Firm{}, domain.ErrNotFound
 	}
@@ -54,4 +54,22 @@ func (r *Firms) GetByUUID(ctx context.Context, uuid string) (domain.Firm, error)
 		return domain.Firm{}, fmt.Errorf("select firm: %w", err)
 	}
 	return f, nil
+}
+
+// FindByUUIDs returns the firms that exist among uuids, in any order; unknown uuids are skipped.
+func (r *Firms) FindByUUIDs(ctx context.Context, uuids []string) ([]domain.Firm, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT id, uuid, name, balance_cents, version FROM firms WHERE uuid = ANY($1)`, uuids)
+	if err != nil {
+		return nil, fmt.Errorf("select firms: %w", err)
+	}
+	firms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Firm, error) {
+		var f domain.Firm
+		err := row.Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents, &f.Version)
+		return f, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan firms: %w", err)
+	}
+	return firms, nil
 }
