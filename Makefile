@@ -1,6 +1,7 @@
 BIN := bin/server
+COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: build run test lint fmt clean
+.PHONY: build run test lint fmt clean up down logs
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -20,3 +21,12 @@ fmt:
 
 clean:
 	rm -rf bin
+
+up:
+	$(COMPOSE) up --build -d
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f

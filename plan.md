@@ -34,9 +34,9 @@ Done when: `curl -i localhost:8080/healthz` → `200` with `{}`.
 
 ## Phase 3 — Docker
 
-- [ ] Multi-stage `Dockerfile` (golang builder → distroless/alpine runtime, non-root user).
-- [ ] `deploy/docker-compose.yml`: `app` service (single instance for now).
-- [ ] `make up` / `make down`.
+- [x] Multi-stage `Dockerfile` (golang:1.27-alpine builder → distroless static, non-root; image 15 MB).
+- [x] `deploy/docker-compose.yml`: `app` service (single instance for now).
+- [x] `make up` / `make down` / `make logs`.
 
 Done when: `make up` then `curl -i localhost:8080/healthz` → `200` from the container.
 

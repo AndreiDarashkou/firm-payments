@@ -76,7 +76,9 @@ make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
 make test       # go test -race ./...
 make lint       # go vet + gofmt check (+ golangci-lint once added)
 make fmt        # gofmt -w .
-# planned: make up / down (docker compose), make demo (sample request through nginx)
+make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
+make logs       # follow container logs
+# planned: make demo (sample request through nginx)
 ```
 
 Update this section when the Makefile changes.

@@ -1,0 +1,9 @@
+.git
+.idea
+.claude
+ai-logs
+bin
+deploy
+docs
+*.md
+*.pdf
