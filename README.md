@@ -161,7 +161,7 @@ threshold, or the sum of balances changed. Measured results: [`test/load/results
 logic · `internal/repository` Postgres · `internal/domain` entities and errors · `internal/money`
 amounts · `internal/logging` JSON logger, request id · `migrations/` SQL schema · `deploy/`
 compose, nginx and seed · `scripts/` demo · `api/` HTTP request examples · `test/e2e`,
-`test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.
+`test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` AI session logs: `raw/` unedited transcripts, `rendered/` readable Markdown (`make ai-logs`).
 
 ## Not in this assignment
 

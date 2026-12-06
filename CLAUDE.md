@@ -116,6 +116,7 @@ make seed       # load sample firms (deploy/seed.sql)
 make psql       # psql shell in the db container
 make logs       # follow container logs
 make demo       # concurrency demo through nginx against `make up` (scripts/demo.sh)
+make ai-logs    # render ai-logs/raw/*.jsonl to Markdown in ai-logs/rendered (scripts/render-ai-logs.sh)
 ```
 
 Update this section when the Makefile changes.
@@ -204,6 +205,7 @@ Update this section when the Makefile changes.
 
 ### AI logs
 - Transcripts are copied to `ai-logs/raw/` by the hook in `.claude/settings.json`; never edit them.
+- `ai-logs/rendered/` is generated from them (`make ai-logs`); regenerate, never edit by hand.
 - Keep sessions on-topic: no personal matters in this project's sessions.
 
 ## Procedures

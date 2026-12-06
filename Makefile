@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 # Adds the dev override: Postgres published on 127.0.0.1:5432 for `make run` (db-up only).
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
 
-.PHONY: build run test test-unit e2e load fuzz cover lint openapi-lint fmt clean up down reset logs db-up seed psql demo
+.PHONY: build run test test-unit e2e load fuzz cover lint openapi-lint fmt clean up down reset logs db-up seed psql demo ai-logs
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -83,3 +83,7 @@ logs:
 # Concurrency demo through nginx against `make up` (scripts/demo.sh).
 demo:
 	./scripts/demo.sh
+
+# Render the raw Claude Code transcripts (ai-logs/raw) into Markdown in ai-logs/rendered.
+ai-logs:
+	scripts/render-ai-logs.sh

@@ -209,7 +209,8 @@ the agreed thresholds with invariants intact.
       `application/problem+json` (and report all validation errors, not only the first) — before OpenAPI.
       Optionally serve Swagger UI as static files. → Swagger UI container behind nginx at `/docs`,
       spec checked by `make openapi-lint` (Redocly CLI in Docker); Postman imports the spec.
-- [ ] Render AI logs to `ai-logs/rendered/`.
+- [x] Render AI logs to `ai-logs/rendered/`: `make ai-logs` (`scripts/render-ai-logs.sh`, jq), index in
+      `ai-logs/rendered/README.md`.
 - [x] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.
 - [x] Remove `HANDOFF.md` (removed by the owner; the original is in git history).
