@@ -15,9 +15,10 @@ a load balancer. Take-home assignment — see `TA Firm Payments.pdf`.
 ## Run
 
 ```bash
-make up        # build the image, start Postgres + app on :8080 (migrations run on start)
-make seed      # load the three sample firms from the assignment
+make up        # build the image, start Postgres, 3 app replicas and nginx on :8080
+make seed      # load the three sample firms from the assignment (into an empty database)
 curl -i localhost:8080/healthz
+make demo      # parallel payments through nginx: no overdraft, no deadlock, money conserved
 make down      # stop (make reset also drops the database volume)
 ```
 
@@ -25,13 +26,33 @@ make down      # stop (make reset also drops the database volume)
 
 | Method & path | Purpose | Success | Errors |
 |---|---|---|---|
-| `POST /payments` | bulk payment from one payer (the assignment) | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` | `400` malformed JSON · `409` concurrent update, retry · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds |
+| `POST /payments` | bulk payment from one payer (the assignment) | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` | `400` malformed JSON · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds |
 | `GET /firms/{uuid}` | read a firm and its balance (helper) | `200 {"uuid", "name", "balance_cents"}` | `404` unknown firm |
 | `POST /firms` | create a firm (helper) | `201` + `Location` | `400` · `413` · `422` |
 | `GET /healthz` | liveness | `200 {}` | — |
 
-Errors are `{"error": "...", "field": "..."}`. Payment `amount` is a dollar string (`"1200.75"`);
-firm balances are integer cents. Full rules: [`docs/assumptions.md`](docs/assumptions.md).
+Errors are `{"error": "...", "field": "..."}`, e.g. `422 {"error": "must be at most 1000 characters",
+"field": "payments[2].description"}`; the first error found is reported. Payment `amount` is a
+dollar string (`"1200.75"`); firm balances are integer cents.
+
+**Strict request bodies:** a field the API doesn't define is rejected with
+`400 {"error": "unknown field \"currency\""}`, not ignored. A typo such as `"payee_uuid"` then
+fails loudly instead of being silently dropped, which matters for money.
+
+**Limits**
+
+| What | Limit | Response if exceeded |
+|---|---|---|
+| request body | 1 MiB, exactly one JSON object | `413` / `400` |
+| `payments` per request | 1–1000 | `422`, field `payments` |
+| `amount` | > 0, digits with optional `.` and 1–2 decimals, max `92233720368547758.07` | `422`, field `payments[i].amount` |
+| total of one request | must fit int64 cents (same max) | `422`, field `payments` |
+| `description` | 0–1000 characters (Unicode characters, not bytes); may be omitted | `422`, field `payments[i].description` |
+| `payee_firm_uuid` | an existing firm, not the payer | `422` |
+| firm `name` (`POST /firms`) | 1–200 characters after trimming | `422`, field `name` |
+| firm `balance_cents` (`POST /firms`) | ≥ 0 | `422`, field `balance_cents` |
+
+Full rules: [`docs/assumptions.md`](docs/assumptions.md).
 
 Runnable examples for every endpoint, including error cases:
 [`api/firm-payments.http`](api/firm-payments.http). Open it in IntelliJ/GoLand, or in VS Code
@@ -47,6 +68,14 @@ curl -si localhost:8080/payments -d '{
 curl -s localhost:8080/firms/3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41   # balance 3674875 after one run
 ```
 
+Network access (ADR 0005): only nginx is published on the host (`:8080`). App replicas and
+Postgres sit on internal Docker networks, and only the app replicas can reach the database.
+`make db-up` (for `make run`) publishes Postgres on `127.0.0.1:5432` only.
+
+Concurrent requests (ADR 0004): the payer's balance is checked and debited in one `UPDATE`
+under a row lock, so parallel requests queue up and each gets the true answer (`201` or `422`),
+never an overdraft or a "retry" error. Requests go through nginx to 3 replicas (ADR 0005).
+
 Run the app from source against the compose database:
 
 ```bash
@@ -55,7 +84,7 @@ make run       # go run ./cmd/server
 ```
 
 Configuration (environment variables): `HTTP_ADDR` (`:8080`), `DATABASE_URL`
-(local compose DB by default), `MIGRATE_ON_START` (`true`), `SHUTDOWN_TIMEOUT` (`10s`).
+(local compose DB by default; `pool_max_conns` etc. accepted), `MIGRATE_ON_START` (`true`), `SHUTDOWN_TIMEOUT` (`10s`).
 
 ## Build & test
 
@@ -71,5 +100,5 @@ make lint       # go vet + gofmt check
 ## Layout
 
 `cmd/server` entry point · `internal/api/rest` HTTP · `internal/service` business logic ·
-`internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `migrations/` SQL schema · `deploy/` compose and seed ·
+`internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `migrations/` SQL schema · `deploy/` compose, nginx and seed · `scripts/` demo ·
 `api/` HTTP request examples · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.

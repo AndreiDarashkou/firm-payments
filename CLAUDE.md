@@ -9,6 +9,7 @@ load-balanced instances** on top of **PostgreSQL**, so correctness must never re
 
 - Spec: `TA Firm Payments.pdf` (source of truth); decisions: `docs/assumptions.md`, `docs/adr/`.
 - Roadmap and current progress: `plan.md` — read it at the start of a session, tick boxes as steps finish.
+- Ideas deliberately left out of the assignment: `out-of-scope-plans.md` — add new ones there, not to `plan.md`.
 
 The owner is a Java engineer new to Go: AI writes code and tests, the owner owns the design and
 reviews every diff. Explain non-obvious Go idioms briefly (Java analogies welcome) in the reply, not in code comments.
@@ -33,8 +34,8 @@ internal/
   domain/              # entities and domain errors (Firm, Payment, ErrInsufficientFunds)
   money/               # string <-> int64 cents, no floats
 migrations/            # NNNN_name.up.sql / .down.sql
-deploy/                # docker-compose.yml, nginx.conf
-scripts/               # helper scripts (transcript hook, log rendering)
+deploy/                # docker-compose.yml (db, 3 app replicas, nginx), .dev.yml override, nginx.conf, seed.sql
+scripts/               # helper scripts (transcript hook, demo, log rendering)
 docs/                  # task.md, assumptions.md, adr/NNNN-<slug>.md
 ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered markdown
 ```
@@ -102,11 +103,11 @@ make lint       # go vet + gofmt check (+ golangci-lint once added)
 make fmt        # gofmt -w .
 make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
 make reset      # down + drop the DB volume
-make db-up      # only Postgres (for `make run`)
+make db-up      # only Postgres, on 127.0.0.1:5432 (for `make run`)
 make seed       # load sample firms (deploy/seed.sql)
 make psql       # psql shell in the db container
 make logs       # follow container logs
-# planned: make demo (sample request through nginx)
+make demo       # concurrency demo through nginx against `make up` (scripts/demo.sh)
 ```
 
 Update this section when the Makefile changes.
@@ -116,9 +117,10 @@ Update this section when the Makefile changes.
 ### Correctness (money)
 - Money is `int64` cents everywhere. Never `float64`. Parse amount strings with `internal/money` only.
 - One DB transaction per bulk request — all or nothing.
-- Concurrency: optimistic lock on the payer (`firms.version`, debit `WHERE version = $read`); every
-  balance change increments `version`. All balance updates of a transaction run in **firm id order**
-  to avoid deadlocks. Handling conflicts under load (retry, backoff, or pessimistic locking): ADR, phase 9.
+- Concurrency (ADR 0004): conditional debit `UPDATE … WHERE balance_cents >= $total`: the row
+  lock makes check + debit atomic across instances. Never decide on a balance read outside the
+  write. All balance updates of a transaction run in **firm id order** to avoid deadlocks.
+  `version` is a change counter, incremented on every balance change, not checked.
 - A firm can be payer in one request and payee in another concurrently — always consider it.
 
 ### Code

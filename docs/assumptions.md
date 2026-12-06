@@ -12,11 +12,12 @@ Column names follow the assignment exactly. Deviations:
 | `balance_cents`, `amount_cents` | `INTEGER` | `BIGINT` | Postgres `INTEGER` is 32-bit: max ~$21.4M per balance |
 | `firms.uuid` | `TEXT` | `TEXT NOT NULL UNIQUE` | public identifier used in requests — must resolve to one firm |
 | all columns | — | `NOT NULL` | no meaningful "unknown" values |
-| `firms.version` | — | `BIGINT NOT NULL DEFAULT 0` | optimistic locking of the balance (migration 0003) |
+| `firms.version` | — | `BIGINT NOT NULL DEFAULT 0` | change counter, incremented on every balance change (migration 0003); not checked since ADR 0004 |
 
 Extra constraints, a safety net behind service-level validation:
 
-- `firms_balance_non_negative`: `balance_cents >= 0` — overdraft is impossible even on a bug.
+- `firms_balance_non_negative`: `balance_cents >= 0` — overdraft is impossible even on a bug
+  (the debit itself already checks the balance, ADR 0004; a violation would be a `500`).
 - `payments_amount_positive`: `amount_cents > 0`.
 - `payments_payer_not_payee`: a firm can't pay itself.
 - Foreign keys `payments.payer_firm_id` / `payee_firm_id` → `firms.id`, with indexes
@@ -28,7 +29,11 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 ## HTTP API conventions
 
 - Request and response bodies are JSON; field names are `snake_case` as in the assignment.
-- Request bodies: one JSON object, max 1 MiB, unknown fields rejected.
+- Request bodies: one JSON object, max 1 MiB.
+- **Strict schema: unknown fields are rejected** (`400 unknown field "x"`), not ignored. A
+  misspelt field (`payee_uuid`) in a payment request must fail loudly, not be dropped. The
+  trade-off: adding an optional request field later needs clients and server updated in the
+  right order (server first).
 - Errors: `{"error": "<message>", "field": "<field, if any>"}`. Internal details (SQL, hosts,
   Go type names) are logged, never returned. A wrong JSON type gives `400` with the field path
   and the expected JSON type: `{"error": "must be a string", "field": "payments[0].amount"}`.
@@ -39,7 +44,7 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 |---|---|
 | `400` | malformed JSON, wrong field types, unknown fields, more than one JSON value |
 | `404` | unknown or malformed firm uuid in the path |
-| `409` | uniqueness conflict (firm uuid); concurrent update of the payer's balance (retry the request) |
+| `409` | uniqueness conflict (firm uuid) |
 | `413` | body larger than 1 MiB |
 | `422` | well-formed request that breaks a business rule: validation, unknown firm in the body, insufficient funds |
 | `500` | unexpected error (details only in logs) |
@@ -90,8 +95,46 @@ Validation (all `422` with `field`, nothing is stored):
   with their sum.
 - Balance lower than the total → `422 {"error": "insufficient funds"}`; an exactly equal balance is enough.
 - Atomicity: one transaction inserts all payments, debits the payer, credits the payees.
-- Concurrency: the payer is read without a lock, then debited only if its `version` is unchanged.
-  A concurrent change of the payer's balance (another payment from or to it) → `409`, nothing is
-  stored, the client may retry. Retry on the server side is an open decision (phase 9 ADR).
+- Concurrency (ADR 0004): the payer is debited with
+  `UPDATE … WHERE balance_cents >= total`. The row lock makes the check and the debit atomic
+  across instances. Concurrent requests on the same firm wait for each other instead of failing:
+  each one gets `201` or `422` based on the balance at its turn. All balance updates run in firm id
+  order, so opposite payments (A→B, B→A) can't deadlock. There is no `409` for payments and no
+  retry is needed.
+
+## Network access
+
+`deploy/docker-compose.yml`, comments there:
+
+```
+host ──8080──▶ nginx ──[backend]──▶ app ×3 ──[data]──▶ db
+```
+
+- Only nginx publishes a port. App replicas and Postgres publish none.
+- `backend` (nginx, app) and `data` (app, db) are Docker `internal` networks: no route to the
+  host or the internet. Only the app replicas can reach Postgres; nginx can't.
+- Local development: `make db-up` adds `deploy/docker-compose.dev.yml`, which publishes Postgres
+  on `127.0.0.1:5432` (loopback only). Admin access: `make psql` (docker exec, no port).
+- nginx hides its version (`server_tokens off`).
+- No TLS: out of scope for the assignment (local compose only), see `out-of-scope-plans.md`.
+- Still open (phase 10a): DB credentials from secrets instead of compose, a separate DB role for
+  migrations vs the app (least privilege), authentication.
+
+## Deployment and connection pool
+
+`deploy/docker-compose.yml`: nginx (only published port, `8080`) → 3 app replicas → one Postgres.
+nginx balances round-robin and retries on another replica only if a connection can't be made,
+never after a `POST` was sent (ADR 0005).
+
+Pool per replica: `pool_max_conns=10` in `DATABASE_URL` (pgxpool; stripped from the URL used
+for migrations).
+
+- Budget: replicas × pool ≤ Postgres `max_connections` minus headroom for migrations, admin
+  and monitoring. 3 × 10 = 30 of the default 100; headroom covers scaling to about 8 replicas.
+- A payment transaction holds a connection while it waits for a locked firm row. Requests to one
+  hot payer are serialized by the row lock anyway, so a bigger pool only means more connections
+  waiting. When all 10 are busy, further requests wait in the pool queue.
+- Waiting is bounded only by the client for now; request and `lock_timeout` limits come with
+  hardening (phase 10).
 
 _To be extended: limits, non-functional numbers._

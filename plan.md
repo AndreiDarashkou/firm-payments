@@ -100,20 +100,23 @@ Done when: sample request → `201`, balances `36748.75 / 1700.75 / 14050.50`; r
 
 ## Phase 9 — Concurrency & multiple instances
 
-- [ ] **ADR (owner decides): handling conflicts under load.** Smoke test on phase 8: 20 parallel
+- [x] **ADR (owner decides): handling conflicts under load.** Smoke test on phase 8: 20 parallel
       requests from one payer → 5×`201`, 15×`409` (correct, but most clients must retry). Options:
       server-side retry with backoff, pessimistic `SELECT ... FOR UPDATE` in id order, conditional
       `UPDATE ... WHERE balance_cents >= total`; whether credits should bump the payee's version.
-- [ ] **Decision point (owner):** load balancer vs API gateway. We will need authentication; depending on
+      → ADR 0004: conditional `UPDATE` in id order; no `409`, no retries; `version` kept as a counter.
+- [x] **Decision point (owner):** load balancer vs API gateway. We will need authentication; depending on
       how it is done (JWT check, API keys, external IdP) it may belong in a gateway (Traefik, KrakenD, …)
       rather than in the app behind plain `nginx`. Stop here and decide together → ADR.
-- [ ] docker-compose: 2–3 `app` replicas behind the chosen proxy (`nginx` unless decided otherwise).
-- [ ] Connection pool sized explicitly: `pool_max_conns` in `DATABASE_URL` in compose; numbers justified
+      → ADR 0005: plain nginx, auth deferred to a later ADR.
+- [x] docker-compose: 2–3 `app` replicas behind the chosen proxy (`nginx` unless decided otherwise).
+- [x] Connection pool sized explicitly: `pool_max_conns` in `DATABASE_URL` in compose; numbers justified
       in `docs/assumptions.md` (replicas × pool ≤ Postgres `max_connections`; `FOR UPDATE` waits hold a connection).
-- [ ] Concurrency tests on real Postgres: N parallel requests from one payer (no overdraft, total
+- [x] Concurrency tests on real Postgres: N parallel requests from one payer (no overdraft, total
       money conserved), A→B and B→A in parallel (no deadlock), hot payee.
-- [ ] Same scenario driven through nginx (`make demo`).
-- [ ] Retry on serialization/deadlock errors if the chosen strategy needs it.
+- [x] Same scenario driven through nginx (`make demo`).
+- [x] Retry on serialization/deadlock errors if the chosen strategy needs it. → not needed (ADR 0004):
+      READ COMMITTED has no serialization failures, the id lock order rules out deadlocks.
 
 Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances unchanged.
 
@@ -130,12 +133,14 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 
 ## Phase 10a — Network security (optional, decide later)
 
-- [ ] TLS termination at the proxy/gateway (depends on the phase 9 gateway decision); HTTP → HTTPS.
-- [ ] TLS to Postgres (`sslmode=verify-full`), DB credentials from secrets, not in compose files.
-- [ ] Network isolation in compose: separate `frontend`/`backend` networks, DB and app replicas not
-      exposed on the host, only the proxy is.
+- TLS (client → proxy, app → Postgres, mTLS between services): out of scope for the assignment,
+  see [`out-of-scope-plans.md`](out-of-scope-plans.md).
+- [ ] DB credentials from secrets, not in compose files.
+- [x] Network isolation in compose: separate `frontend`/`backend` networks, DB and app replicas not
+      exposed on the host, only the proxy is. → `frontend` / `backend` / `data` (only app → db),
+      dev override publishes Postgres on 127.0.0.1 only.
 - [ ] If Kubernetes manifests are added: `NetworkPolicy` (default deny; proxy → app, app → db only),
-      optionally mTLS between services (service mesh).
+      (mTLS between services: `out-of-scope-plans.md`).
 - [ ] Document the threat model and what is in/out of scope in `docs/assumptions.md` or an ADR.
 
 ## Phase 11 — Docs & delivery
@@ -143,7 +148,10 @@ Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances
 - [ ] `docs/task.md`, complete `docs/assumptions.md` (status codes, our own non-functional numbers), remaining ADRs
       (language choice, concurrency, money, non-functional assumptions, testing strategy).
 - [ ] `api/openapi.yaml` (OpenAPI 3.1), written by hand, spec-first without codegen: endpoints
-      `POST /firms`, `GET /firms/{uuid}`, `POST /payments`, all status codes from `docs/assumptions.md`.
+      `POST /firms`, `GET /firms/{uuid}`, `POST /payments`, all status codes from `docs/assumptions.md`,
+      limits (`maxItems`, `maxLength`, amount `pattern`), `additionalProperties: false`.
+- [ ] **Decision (owner):** error body format: keep `{"error", "field"}` or switch to RFC 9457
+      `application/problem+json` (and report all validation errors, not only the first) — before OpenAPI.
       Optionally serve Swagger UI as static files.
 - [ ] Render AI logs to `ai-logs/rendered/`.
 - [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
