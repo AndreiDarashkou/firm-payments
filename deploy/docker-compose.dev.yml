@@ -1,0 +1,12 @@
+# Local development override, used only by `make db-up` (Postgres for `make run` and IDE tools).
+# Publishes Postgres on the loopback interface only (127.0.0.1), never on all interfaces.
+# A port can't be published from an internal network, so db also joins the non-internal "dev" one.
+# Not for shared or production environments.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks: [data, dev]
+
+networks:
+  dev: {}

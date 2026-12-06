@@ -1,7 +1,9 @@
 BIN := bin/server
 COMPOSE := docker compose -f deploy/docker-compose.yml
+# Adds the dev override: Postgres published on 127.0.0.1:5432 for `make run` (db-up only).
+COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
 
-.PHONY: build run test test-unit fuzz cover lint fmt clean up down reset logs db-up seed psql
+.PHONY: build run test test-unit fuzz cover lint fmt clean up down reset logs db-up seed psql demo
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -39,16 +41,17 @@ clean:
 up:
 	$(COMPOSE) up --build -d
 
+# With the dev override, so its network is removed as well.
 down:
-	$(COMPOSE) down
+	$(COMPOSE_DEV) down
 
 # Stop everything and drop the database volume.
 reset:
-	$(COMPOSE) down -v
+	$(COMPOSE_DEV) down -v
 
-# Only Postgres, for `make run` against a local database.
+# Only Postgres, published on 127.0.0.1:5432, for `make run` against a local database.
 db-up:
-	$(COMPOSE) up -d --wait db
+	$(COMPOSE_DEV) up -d --wait db
 
 seed:
 	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U payments -d payments < deploy/seed.sql
@@ -58,3 +61,7 @@ psql:
 
 logs:
 	$(COMPOSE) logs -f
+
+# Concurrency demo through nginx against `make up` (scripts/demo.sh).
+demo:
+	./scripts/demo.sh
