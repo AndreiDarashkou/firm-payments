@@ -52,6 +52,8 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "not found"})
 	case errors.Is(err, domain.ErrAlreadyExists):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "already exists"})
+	case errors.Is(err, domain.ErrIdempotencyKeyReused):
+		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "already used for a different request", Field: "Idempotency-Key"})
 	case errors.Is(err, domain.ErrInsufficientFunds):
 		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "insufficient funds"})
 	case errors.Is(err, context.DeadlineExceeded):

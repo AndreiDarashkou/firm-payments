@@ -12,6 +12,8 @@ var (
 	ErrAlreadyExists = errors.New("already exists")
 	// ErrInsufficientFunds means the payer's balance does not cover the total of a payment batch.
 	ErrInsufficientFunds = errors.New("insufficient funds")
+	// ErrIdempotencyKeyReused means the payer already used the idempotency key for a different request.
+	ErrIdempotencyKeyReused = errors.New("idempotency key reused for a different request")
 )
 
 // ValidationError reports input that is well-formed but violates a business rule.

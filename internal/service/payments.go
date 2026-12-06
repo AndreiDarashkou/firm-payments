@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"math"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 const (
 	MaxPaymentsPerRequest = 1000
 	MaxDescriptionLength  = 1000 // characters
+	MaxIdempotencyKeySize = 255  // printable ASCII characters
 )
 
 // FirmFinder looks firms up by their public uuids.
@@ -26,14 +28,25 @@ type FirmFinder interface {
 type PaymentBatchCreator interface {
 	// CreateBatch inserts the payments, debits the payer and credits the payees in one
 	// transaction. It returns domain.ErrInsufficientFunds if the payer's current balance (not
-	// the one read earlier) doesn't cover the total.
-	CreateBatch(ctx context.Context, batch domain.PaymentBatch) error
+	// the one read earlier) doesn't cover the total. If the payer already stored a batch with
+	// the same idempotency key, it changes nothing and returns replayed = true for the same
+	// request hash, domain.ErrIdempotencyKeyReused for a different one.
+	CreateBatch(ctx context.Context, batch domain.PaymentBatch) (replayed bool, err error)
 }
 
 // CreatePaymentsInput is the input for Payments.Create: one bulk request from one payer.
 type CreatePaymentsInput struct {
-	PayerFirmUUID string
-	Payments      []PaymentInput
+	PayerFirmUUID  string
+	Payments       []PaymentInput
+	IdempotencyKey string // the Idempotency-Key header; empty if not sent
+}
+
+// CreatePaymentsResult is the outcome of Payments.Create.
+type CreatePaymentsResult struct {
+	Batch domain.PaymentBatch
+	// Replayed is true if an earlier request with the same idempotency key stored the batch;
+	// nothing was charged this time.
+	Replayed bool
 }
 
 // PaymentInput is one payment of a bulk request, as received from the client.
@@ -57,27 +70,34 @@ func NewPayments(firms FirmFinder, payments PaymentBatchCreator) *Payments {
 // Create validates a bulk payment request and stores it atomically if the payer can afford it.
 //
 // Errors: *domain.ValidationError for invalid input or unknown firms, domain.ErrInsufficientFunds
-// (possibly wrapped) if the payer's balance is below the total, at the check or at the write.
-func (s *Payments) Create(ctx context.Context, in CreatePaymentsInput) (domain.PaymentBatch, error) {
+// (possibly wrapped) if the payer's balance is below the total, at the check or at the write,
+// domain.ErrIdempotencyKeyReused (wrapped) if the key was used for a different request.
+func (s *Payments) Create(ctx context.Context, in CreatePaymentsInput) (CreatePaymentsResult, error) {
 	req, err := validatePaymentsInput(in)
 	if err != nil {
-		return domain.PaymentBatch{}, err
+		return CreatePaymentsResult{}, err
 	}
 
 	firmsByUUID, err := s.findFirms(ctx, req.firmUUIDs())
 	if err != nil {
-		return domain.PaymentBatch{}, err
+		return CreatePaymentsResult{}, err
 	}
 	payer, ok := firmsByUUID[req.payerUUID]
 	if !ok {
-		return domain.PaymentBatch{}, &domain.ValidationError{Field: "payer_firm_uuid", Reason: "unknown firm"}
+		return CreatePaymentsResult{}, &domain.ValidationError{Field: "payer_firm_uuid", Reason: "unknown firm"}
 	}
 
-	batch := domain.PaymentBatch{Payer: payer, TotalCents: req.totalCents, Payments: make([]domain.Payment, len(req.payments))}
+	batch := domain.PaymentBatch{
+		Payer:          payer,
+		TotalCents:     req.totalCents,
+		Payments:       make([]domain.Payment, len(req.payments)),
+		IdempotencyKey: in.IdempotencyKey,
+		RequestHash:    req.computeHash(),
+	}
 	for i, p := range req.payments {
 		payee, ok := firmsByUUID[p.payeeUUID]
 		if !ok {
-			return domain.PaymentBatch{}, &domain.ValidationError{Field: paymentField(i, "payee_firm_uuid"), Reason: "unknown firm"}
+			return CreatePaymentsResult{}, &domain.ValidationError{Field: paymentField(i, "payee_firm_uuid"), Reason: "unknown firm"}
 		}
 		batch.Payments[i] = domain.Payment{
 			PayerFirmID: payer.ID,
@@ -88,14 +108,17 @@ func (s *Payments) Create(ctx context.Context, in CreatePaymentsInput) (domain.P
 	}
 
 	// A fast check on the balance as read; the store re-checks it atomically while debiting.
-	if payer.BalanceCents < req.totalCents {
-		return domain.PaymentBatch{}, domain.ErrInsufficientFunds
+	// Skipped with an idempotency key: the request may be a replay of a batch that has already
+	// spent the money, and only the store knows that (ADR 0007).
+	if in.IdempotencyKey == "" && payer.BalanceCents < req.totalCents {
+		return CreatePaymentsResult{}, domain.ErrInsufficientFunds
 	}
 
-	if err := s.payments.CreateBatch(ctx, batch); err != nil {
-		return domain.PaymentBatch{}, fmt.Errorf("create payment batch: %w", err)
+	replayed, err := s.payments.CreateBatch(ctx, batch)
+	if err != nil {
+		return CreatePaymentsResult{}, fmt.Errorf("create payment batch: %w", err)
 	}
-	return batch, nil
+	return CreatePaymentsResult{Batch: batch, Replayed: replayed}, nil
 }
 
 // paymentsRequest is a syntactically valid bulk request: uuids canonical, amounts in cents.
@@ -124,8 +147,26 @@ func (r paymentsRequest) firmUUIDs() []string {
 	return uuids
 }
 
+// computeHash returns the SHA-256 of the request's content in a fixed, unambiguous encoding:
+// the same payments give the same hash however the amounts or uuids were spelled ("6250" and
+// "6250.00"). Changing the encoding invalidates stored idempotency keys (ADR 0007).
+func (r paymentsRequest) computeHash() []byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\n", r.payerUUID)
+	for _, p := range r.payments {
+		fmt.Fprintf(h, "%s %d %q\n", p.payeeUUID, p.amountCents, p.description)
+	}
+	return h.Sum(nil)
+}
+
 // validatePaymentsInput checks everything that doesn't need the database.
 func validatePaymentsInput(in CreatePaymentsInput) (paymentsRequest, error) {
+	if in.IdempotencyKey != "" && !isValidIdempotencyKey(in.IdempotencyKey) {
+		return paymentsRequest{}, &domain.ValidationError{
+			Field:  "Idempotency-Key",
+			Reason: fmt.Sprintf("must be 1-%d printable ASCII characters", MaxIdempotencyKeySize),
+		}
+	}
 	payerUUID, ok := canonicalizeUUID(in.PayerFirmUUID)
 	if !ok {
 		return paymentsRequest{}, &domain.ValidationError{Field: "payer_firm_uuid", Reason: "must be a valid uuid"}
@@ -171,6 +212,20 @@ func (s *Payments) findFirms(ctx context.Context, uuids []string) (map[string]do
 		byUUID[f.UUID] = f
 	}
 	return byUUID, nil
+}
+
+// isValidIdempotencyKey reports whether key is 1–MaxIdempotencyKeySize printable ASCII
+// characters without spaces.
+func isValidIdempotencyKey(key string) bool {
+	if len(key) == 0 || len(key) > MaxIdempotencyKeySize {
+		return false
+	}
+	for i := range len(key) {
+		if key[i] < '!' || key[i] > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 func paymentField(index int, name string) string {

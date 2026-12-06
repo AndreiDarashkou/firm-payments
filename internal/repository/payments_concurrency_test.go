@@ -30,9 +30,10 @@ func seedFirms(t *testing.T, pool *pgxpool.Pool, balances ...int64) {
 // not rely on it.
 func transfer(payerID, payeeID, amountCents int64) domain.PaymentBatch {
 	return domain.PaymentBatch{
-		Payer:      domain.Firm{ID: payerID},
-		TotalCents: amountCents,
-		Payments:   []domain.Payment{{PayerFirmID: payerID, PayeeFirmID: payeeID, AmountCents: amountCents}},
+		Payer:       domain.Firm{ID: payerID},
+		TotalCents:  amountCents,
+		Payments:    []domain.Payment{{PayerFirmID: payerID, PayeeFirmID: payeeID, AmountCents: amountCents}},
+		RequestHash: []byte("transfer"),
 	}
 }
 
@@ -40,17 +41,25 @@ func transfer(payerID, payeeID, amountCents int64) domain.PaymentBatch {
 func createConcurrently(pool *pgxpool.Pool, batches []domain.PaymentBatch) []error {
 	repo := NewPayments(pool)
 	errs := make([]error, len(batches))
+	runConcurrently(len(batches), func(i int) {
+		_, errs[i] = repo.CreateBatch(context.Background(), batches[i])
+	})
+	return errs
+}
+
+// runConcurrently calls f(i) for i in [0, n) from n goroutines released at the same moment
+// and waits for all of them.
+func runConcurrently(n int, f func(i int)) {
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for i, b := range batches {
+	for i := range n {
 		wg.Go(func() {
 			<-start
-			errs[i] = repo.CreateBatch(context.Background(), b)
+			f(i)
 		})
 	}
 	close(start)
 	wg.Wait()
-	return errs
 }
 
 // countOutcomes splits errors into successes and insufficient funds; any other error fails the test.
@@ -144,8 +153,9 @@ func TestPayments_CreateBatch_ConcurrentHotPayeeCanStillPay(t *testing.T) {
 	}
 	for range 10 {
 		batches = append(batches, domain.PaymentBatch{
-			Payer:      domain.Firm{ID: 1},
-			TotalCents: 500,
+			Payer:       domain.Firm{ID: 1},
+			TotalCents:  500,
+			RequestHash: []byte("hot payee"),
 			Payments: []domain.Payment{
 				{PayerFirmID: 1, PayeeFirmID: 6, AmountCents: 200},
 				{PayerFirmID: 1, PayeeFirmID: 6, AmountCents: 300},

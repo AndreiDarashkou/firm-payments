@@ -4,15 +4,20 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/AndreiDarashkou/firm-payments/internal/domain"
 	"github.com/AndreiDarashkou/firm-payments/internal/money"
 	"github.com/AndreiDarashkou/firm-payments/internal/service"
 )
 
 // PaymentService is what the payment handlers need from the service layer.
 type PaymentService interface {
-	Create(ctx context.Context, in service.CreatePaymentsInput) (domain.PaymentBatch, error)
+	Create(ctx context.Context, in service.CreatePaymentsInput) (service.CreatePaymentsResult, error)
 }
+
+// Idempotency headers (ADR 0007).
+const (
+	idempotencyKeyHeader     = "Idempotency-Key"
+	idempotentReplayedHeader = "Idempotent-Replayed"
+)
 
 // createPaymentsRequest is the bulk payment request from the assignment.
 type createPaymentsRequest struct {
@@ -45,15 +50,23 @@ func (h *paymentHandlers) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	in := service.CreatePaymentsInput{PayerFirmUUID: req.PayerFirmUUID, Payments: make([]service.PaymentInput, len(req.Payments))}
+	in := service.CreatePaymentsInput{
+		PayerFirmUUID:  req.PayerFirmUUID,
+		Payments:       make([]service.PaymentInput, len(req.Payments)),
+		IdempotencyKey: r.Header.Get(idempotencyKeyHeader),
+	}
 	for i, p := range req.Payments {
 		in.Payments[i] = service.PaymentInput{Amount: p.Amount, PayeeFirmUUID: p.PayeeFirmUUID, Description: p.Description}
 	}
 
-	batch, err := h.svc.Create(r.Context(), in)
+	result, err := h.svc.Create(r.Context(), in)
 	if err != nil {
 		return err
 	}
+	if result.Replayed {
+		w.Header().Set(idempotentReplayedHeader, "true")
+	}
+	batch := result.Batch
 	writeJSON(w, http.StatusCreated, createPaymentsResponse{
 		PayerFirmUUID: batch.Payer.UUID,
 		TotalAmount:   money.FormatCents(batch.TotalCents),

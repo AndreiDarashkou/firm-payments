@@ -71,7 +71,7 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 	if testing.Short() {
 		t.Skip("needs Docker: skipped in -short mode")
 	}
-	if _, err := testPool.Exec(context.Background(), `TRUNCATE payments, firms RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := testPool.Exec(context.Background(), `TRUNCATE payments, payment_batches, firms RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return testPool

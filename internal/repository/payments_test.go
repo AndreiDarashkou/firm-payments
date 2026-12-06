@@ -31,6 +31,7 @@ func sampleBatch() domain.PaymentBatch {
 			{PayerFirmID: 1, PayeeFirmID: 3, AmountCents: 580050, Description: "Q4 advisory"},
 			{PayerFirmID: 1, PayeeFirmID: 2, AmountCents: 120075, Description: "Bookkeeping"},
 		},
+		RequestHash: []byte("sample"),
 	}
 }
 
@@ -88,7 +89,7 @@ func TestPayments_CreateBatch_Sample(t *testing.T) {
 	pool := openTestDB(t)
 	seedSampleFirms(t, pool)
 
-	if err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()); err != nil {
+	if _, err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()); err != nil {
 		t.Fatalf("CreateBatch: %v", err)
 	}
 
@@ -121,7 +122,7 @@ func TestPayments_CreateBatch_ChecksCurrentBalanceNotTheOneRead(t *testing.T) {
 	mustExec(t, pool, `UPDATE firms SET balance_cents = 1325124, version = version + 1 WHERE id = 1`)
 	before := readFirmStates(t, pool)
 
-	err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()) // total 1325125
+	_, err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()) // total 1325125
 	if !errors.Is(err, domain.ErrInsufficientFunds) {
 		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
 	}
@@ -133,7 +134,7 @@ func TestPayments_CreateBatch_ExactBalanceIsEnough(t *testing.T) {
 	seedSampleFirms(t, pool)
 	mustExec(t, pool, `UPDATE firms SET balance_cents = 1325125 WHERE id = 1`)
 
-	if err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()); err != nil {
+	if _, err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()); err != nil {
 		t.Fatalf("CreateBatch: %v", err)
 	}
 	if got := readFirmStates(t, pool)[1].balanceCents; got != 0 {
@@ -149,11 +150,11 @@ func TestPayments_CreateBatch_RepeatedBatchUsesUpdatedBalance(t *testing.T) {
 	// The same payer snapshot (balance 50000.00) used three times: without the check in the
 	// UPDATE the third batch would overdraw (3 × 13251.25 = 39753.75 fits, the 4th doesn't).
 	for i := range 3 {
-		if err := repo.CreateBatch(context.Background(), sampleBatch()); err != nil {
+		if _, err := repo.CreateBatch(context.Background(), sampleBatch()); err != nil {
 			t.Fatalf("CreateBatch #%d: %v", i+1, err)
 		}
 	}
-	if err := repo.CreateBatch(context.Background(), sampleBatch()); !errors.Is(err, domain.ErrInsufficientFunds) {
+	if _, err := repo.CreateBatch(context.Background(), sampleBatch()); !errors.Is(err, domain.ErrInsufficientFunds) {
 		t.Fatalf("CreateBatch #4 err = %v, want ErrInsufficientFunds", err)
 	}
 	wantStates := map[int64]firmState{
@@ -196,7 +197,7 @@ func TestPayments_CreateBatch_GivesUpWhenContextExpiresWhileWaitingForLock(t *te
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	err = NewPayments(pool).CreateBatch(ctx, sampleBatch())
+	_, err = NewPayments(pool).CreateBatch(ctx, sampleBatch())
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}

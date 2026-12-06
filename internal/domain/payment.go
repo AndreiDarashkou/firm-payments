@@ -16,4 +16,9 @@ type PaymentBatch struct {
 	Payer      Firm
 	TotalCents int64
 	Payments   []Payment
+	// IdempotencyKey is the client's Idempotency-Key, unique per payer; empty if none was sent.
+	IdempotencyKey string
+	// RequestHash identifies the request's content, to tell a replay of the same request from a
+	// reused key (ADR 0007).
+	RequestHash []byte
 }

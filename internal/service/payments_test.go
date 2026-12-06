@@ -42,15 +42,16 @@ func (f *fakeFirmFinder) FindByUUIDs(_ context.Context, uuids []string) ([]domai
 	return found, nil
 }
 
-// fakeBatchCreator records the batches it was given and returns err.
+// fakeBatchCreator records the batches it was given and returns replayed and err.
 type fakeBatchCreator struct {
-	err     error
-	batches []domain.PaymentBatch
+	replayed bool
+	err      error
+	batches  []domain.PaymentBatch
 }
 
-func (c *fakeBatchCreator) CreateBatch(_ context.Context, batch domain.PaymentBatch) error {
+func (c *fakeBatchCreator) CreateBatch(_ context.Context, batch domain.PaymentBatch) (bool, error) {
 	c.batches = append(c.batches, batch)
-	return c.err
+	return c.replayed, c.err
 }
 
 func newTestPayments(firms ...domain.Firm) (*Payments, *fakeFirmFinder, *fakeBatchCreator) {
@@ -74,9 +75,16 @@ func sampleInput() CreatePaymentsInput {
 func TestPayments_Create_Sample(t *testing.T) {
 	svc, _, creator := newTestPayments(pinecrest, lopez, nair)
 
-	got, err := svc.Create(context.Background(), sampleInput())
+	result, err := svc.Create(context.Background(), sampleInput())
 	if err != nil {
 		t.Fatalf("Create: %v", err)
+	}
+	got := result.Batch
+	if result.Replayed {
+		t.Error("Replayed = true, want false")
+	}
+	if len(got.RequestHash) != 32 {
+		t.Errorf("RequestHash has %d bytes, want 32 (SHA-256)", len(got.RequestHash))
 	}
 
 	want := domain.PaymentBatch{
@@ -87,6 +95,7 @@ func TestPayments_Create_Sample(t *testing.T) {
 			{PayerFirmID: 1, PayeeFirmID: 3, AmountCents: 580050, Description: "Q4 advisory"},
 			{PayerFirmID: 1, PayeeFirmID: 2, AmountCents: 120075, Description: "Bookkeeping"},
 		},
+		RequestHash: got.RequestHash, // its content is tested in TestPayments_Create_RequestHash
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Create returned\n %+v\nwant\n %+v", got, want)
@@ -171,6 +180,9 @@ func TestPayments_Create_Validation(t *testing.T) {
 		{"unknown payee", CreatePaymentsInput{PayerFirmUUID: pinecrest.UUID, Payments: []PaymentInput{payment("1", nair.UUID, ""), payment("1", unknownUUID, "")}}, "payments[1].payee_firm_uuid"},
 		{"payee is payer", CreatePaymentsInput{PayerFirmUUID: pinecrest.UUID, Payments: []PaymentInput{payment("1", strings.ToUpper(pinecrest.UUID), "")}}, "payments[0].payee_firm_uuid"},
 		{"description too long", CreatePaymentsInput{PayerFirmUUID: pinecrest.UUID, Payments: []PaymentInput{payment("1", nair.UUID, strings.Repeat("ж", MaxDescriptionLength+1))}}, "payments[0].description"},
+		{"idempotency key with a space", withKey(sampleInput(), "a b"), "Idempotency-Key"},
+		{"idempotency key not ASCII", withKey(sampleInput(), "ключ"), "Idempotency-Key"},
+		{"idempotency key too long", withKey(sampleInput(), strings.Repeat("k", MaxIdempotencyKeySize+1)), "Idempotency-Key"},
 		{"total overflows int64", CreatePaymentsInput{PayerFirmUUID: pinecrest.UUID, Payments: []PaymentInput{
 			payment("92233720368547758.07", nair.UUID, ""), payment("0.01", nair.UUID, ""),
 		}}, "payments"},
@@ -231,5 +243,97 @@ func TestPayments_Create_FinderErrorIsWrapped(t *testing.T) {
 	}
 	if len(creator.batches) != 0 {
 		t.Errorf("stored %d batches, want none", len(creator.batches))
+	}
+}
+
+func withKey(in CreatePaymentsInput, key string) CreatePaymentsInput {
+	in.IdempotencyKey = key
+	return in
+}
+
+func TestPayments_Create_PassesIdempotencyKeyToStore(t *testing.T) {
+	svc, _, creator := newTestPayments(pinecrest, lopez, nair)
+	key := strings.Repeat("k", MaxIdempotencyKeySize) // at the limit
+
+	if _, err := svc.Create(context.Background(), withKey(sampleInput(), key)); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if len(creator.batches) != 1 || creator.batches[0].IdempotencyKey != key {
+		t.Errorf("stored batches = %+v, want one with the key", creator.batches)
+	}
+}
+
+func TestPayments_Create_ReplayIsReported(t *testing.T) {
+	// The first request spent the money: with a key the store decides, not the fast check.
+	payer := lopez
+	payer.BalanceCents = 0
+	svc, _, creator := newTestPayments(payer, nair)
+	creator.replayed = true
+
+	in := CreatePaymentsInput{
+		PayerFirmUUID:  payer.UUID,
+		Payments:       []PaymentInput{{Amount: "500", PayeeFirmUUID: nair.UUID}},
+		IdempotencyKey: "order-42",
+	}
+	result, err := svc.Create(context.Background(), in)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !result.Replayed {
+		t.Error("Replayed = false, want true")
+	}
+	if result.Batch.TotalCents != 50000 || len(result.Batch.Payments) != 1 {
+		t.Errorf("batch = %+v, want total 50000 with one payment", result.Batch)
+	}
+}
+
+func TestPayments_Create_RequestHash(t *testing.T) {
+	hashOf := func(t *testing.T, in CreatePaymentsInput) []byte {
+		t.Helper()
+		svc, _, _ := newTestPayments(pinecrest, lopez, nair)
+		result, err := svc.Create(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		return result.Batch.RequestHash
+	}
+	base := hashOf(t, sampleInput())
+
+	same := map[string]func(*CreatePaymentsInput){
+		"amount spelled with decimals": func(in *CreatePaymentsInput) { in.Payments[0].Amount = "6250.00" },
+		"uuids in upper case": func(in *CreatePaymentsInput) {
+			in.PayerFirmUUID = strings.ToUpper(in.PayerFirmUUID)
+			in.Payments[2].PayeeFirmUUID = strings.ToUpper(in.Payments[2].PayeeFirmUUID)
+		},
+		"another idempotency key": func(in *CreatePaymentsInput) { in.IdempotencyKey = "other" },
+	}
+	different := map[string]func(*CreatePaymentsInput){
+		"amount":           func(in *CreatePaymentsInput) { in.Payments[0].Amount = "6250.01" },
+		"payee":            func(in *CreatePaymentsInput) { in.Payments[0].PayeeFirmUUID = lopez.UUID },
+		"description":      func(in *CreatePaymentsInput) { in.Payments[0].Description += " " },
+		"order":            func(in *CreatePaymentsInput) { in.Payments[0], in.Payments[2] = in.Payments[2], in.Payments[0] },
+		"one payment less": func(in *CreatePaymentsInput) { in.Payments = in.Payments[:2] },
+		// Descriptions are quoted, so text can't be shifted between payments unnoticed.
+		"text moved between descriptions": func(in *CreatePaymentsInput) {
+			in.Payments[0].Description, in.Payments[1].Description = "Q3 advisory Q4", "advisory"
+		},
+	}
+	for name, change := range same {
+		t.Run("same/"+name, func(t *testing.T) {
+			in := sampleInput()
+			change(&in)
+			if got := hashOf(t, in); !reflect.DeepEqual(got, base) {
+				t.Error("hash changed, want the same")
+			}
+		})
+	}
+	for name, change := range different {
+		t.Run("different/"+name, func(t *testing.T) {
+			in := sampleInput()
+			change(&in)
+			if got := hashOf(t, in); reflect.DeepEqual(got, base) {
+				t.Error("hash unchanged, want a different one")
+			}
+		})
 	}
 }
