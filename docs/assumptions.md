@@ -137,4 +137,32 @@ for migrations).
 - Waiting is bounded only by the client for now; request and `lock_timeout` limits come with
   hardening (phase 10).
 
-_To be extended: limits, non-functional numbers._
+## Non-functional numbers (load test baseline)
+
+`make load` (k6, `test/load/payments.js`, ADR 0006) runs two open-model scenarios through nginx
+for 60 s:
+- **independent:** 200 req/s, each request has 1–5 payments from 50 payers to 50 payees;
+- **hot:** 50 req/s, 3 firms pay each other in a ring and are paid at the same time.
+
+| Threshold (pass/fail) | Default |
+|---|---|
+| failed requests (any 4xx/5xx) | 0 |
+| target rate sustained (`dropped_iterations`) | 0 |
+| p95 latency, independent | < 100 ms (`P95_MS`) |
+| p95 latency, hot | < 200 ms (row lock waits by design) |
+| invariants after the run | sum of balances unchanged, none negative |
+
+The defaults are deliberately far below what was measured, so the run stays green on a slower
+CI runner. Measured on a dev laptop (Apple M4 Pro, Docker Desktop 14 CPU / 8 GB, everything on one
+machine: k6, nginx, 3 replicas, Postgres):
+
+| Offered load (independent + hot) | Achieved | p95 | Errors | Invariants |
+|---|---|---|---|---|
+| 250 req/s (default) | 253 req/s | 3 ms | 0 | hold |
+| 2,500 req/s | 2,503 req/s | 1.1 ms | 0 | hold |
+| 5,000 req/s | 4,997 req/s | 2.2 ms | 0 | hold |
+| 10,000 req/s | ~4,800 req/s (saturated) | 213 ms | 0 | hold |
+
+Above ~5,000 req/s the shared machine saturates: latency grows, but there are still no errors, no
+overdraft and no lost money. This is a correctness baseline, not production capacity: the load
+generator competes with the service for the same CPUs.

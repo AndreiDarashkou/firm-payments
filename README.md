@@ -97,8 +97,19 @@ make cover      # tests with coverage summary
 make lint       # go vet + gofmt check
 ```
 
+Against the running cluster (`make up` first; ADR 0006):
+
+```bash
+make e2e        # black-box HTTP tests through nginx: business rules, API validation, race scenarios
+make load       # k6 load test: 250 req/s for 60 s, thresholds + invariants (RATE, HOT_RATE, DURATION, P95_MS)
+```
+
+The E2E tests create their own firms through the API, so they run repeatedly on a non-empty
+database. `make load` fails if any request fails, the rate isn't sustained, p95 exceeds the
+threshold, or the sum of balances changed. Baseline numbers: `docs/assumptions.md`.
+
 ## Layout
 
 `cmd/server` entry point · `internal/api/rest` HTTP · `internal/service` business logic ·
 `internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `migrations/` SQL schema · `deploy/` compose, nginx and seed · `scripts/` demo ·
-`api/` HTTP request examples · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.
+`api/` HTTP request examples · `test/e2e`, `test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.

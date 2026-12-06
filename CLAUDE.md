@@ -33,6 +33,8 @@ internal/
   repository/          # persistence: SQL via pgx, one file per aggregate (firms.go, payments.go)
   domain/              # entities and domain errors (Firm, Payment, ErrInsufficientFunds)
   money/               # string <-> int64 cents, no floats
+test/e2e/              # black-box HTTP tests against the running cluster (build tag e2e)
+test/load/             # k6 load test scenarios
 migrations/            # NNNN_name.up.sql / .down.sql
 deploy/                # docker-compose.yml (db, 3 app replicas, nginx), .dev.yml override, nginx.conf, seed.sql
 scripts/               # helper scripts (transcript hook, demo, log rendering)
@@ -97,6 +99,8 @@ make build      # go build -o bin/server ./cmd/server
 make run        # go run ./cmd/server (HTTP_ADDR, default :8080)
 make test       # go test -race ./... (DB tests start Postgres via testcontainers: Docker needed)
 make test-unit  # go test -race -short ./... (no Docker)
+make e2e        # e2e tests through nginx against `make up` (BASE_URL to override)
+make load       # k6 load test against `make up` (RATE, HOT_RATE, DURATION, P95_MS)
 make fuzz       # fuzz internal/money (FUZZTIME=60s per target)
 make cover      # tests with coverage summary
 make lint       # go vet + gofmt check (+ golangci-lint once added)
@@ -159,6 +163,9 @@ Update this section when the Makefile changes.
 - DB-backed tests use testcontainers (`postgres:18-alpine`): one container per package in `TestMain`,
   `openTestDB(t)` truncates tables and skips under `testing.Short()`. Such tests don't use `t.Parallel()`.
 - Service tests use hand-written fakes of the consumer-side interfaces (no mocking library).
+- E2E tests (`test/e2e`, ADR 0006) are black-box: HTTP only, no imports from `internal/`, no DB
+  access. Each test creates its own firms via the API, so they use `t.Parallel()` and must pass
+  on a non-empty database. A new endpoint or rule gets an E2E case as well.
 - Run `make test` (and `make lint`) before saying a step is done; report failures as they are.
 
 ### Design records

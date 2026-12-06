@@ -120,11 +120,52 @@ Done when: sample request → `201`, balances `36748.75 / 1700.75 / 14050.50`; r
 
 Done when: concurrency tests green repeatedly (`-count=20`), sum of all balances unchanged.
 
+## Phase 9.1 — End-to-end tests on the running cluster
+
+Black-box tests against `make up` (nginx → 3 replicas → Postgres), over HTTP only, the way a
+client sees the service. They complement the in-process tests (handlers with fakes, repository on
+testcontainers): here the whole stack is tested, including nginx, the replicas and the real config.
+
+- [x] **Decision (owner): tooling → ADR.** Functional, validation and race tests: Go `testing`
+      in their own package behind a build tag (e.g. `test/e2e`, `//go:build e2e`), stdlib HTTP
+      client, `BASE_URL` from env. Alternatives: Hurl or `.http` files. Load: k6 (Docker image,
+      JS scenarios, thresholds, p95 report) vs vegeta vs a Go load generator.
+      Where the numbers live: target RPS, latency, duration → `docs/assumptions.md`.
+      → ADR 0006: Go `test/e2e` (build tag `e2e`) + k6 (`test/load`, Docker image).
+- [x] Test isolation without touching the DB: every test creates its own firms via `POST /firms`,
+      checks balances via `GET /firms/{uuid}`, so the suite runs repeatedly on a non-empty
+      database and in parallel with `make demo`. Stored payments can't be read via the API:
+      decide whether to check them with SQL (`docker compose exec db psql`) or by balances only.
+      → balances only: the DB is unreachable from the host by design; rows are covered by repository tests.
+- [x] `make e2e` (functional + validation + race) and `make load`; both expect `make up`, and
+      fail fast with a clear message if the cluster isn't reachable.
+- [x] **Business logic:** the sample request from the assignment → `201`, exact balances;
+      insufficient funds → `422`, nothing changed; exactly equal balance → `201`, payer at 0;
+      several payments to one payee → credited with their sum; a payee pays its money on;
+      the response body (`total_amount`, `payments_count`).
+- [x] **API validation** (table-driven, status and body): malformed JSON, wrong JSON types,
+      unknown fields, several JSON values, body > 1 MiB (`413` from the app, not nginx),
+      every field rule and limit at the boundary (1000/1001 payments, 1000/1001-character
+      description, amount formats and max, total overflow), unknown payer/payee, payer == payee,
+      uppercase uuids, `404` unknown firm, wrong method/path.
+- [x] **Race conditions** (requests spread across replicas): N parallel requests from one payer →
+      exactly as many `201`s as the balance covers, the rest `422`, no `5xx`; A → B and B → A in
+      parallel → no deadlock; a firm paying while being paid; double-submit of the same request.
+      After each scenario: no negative balances, money conserved across the test's firms.
+- [x] **Concurrency and load:** sustained mixed traffic (many independent payers + a few hot
+      firms) for a fixed time; thresholds: zero `5xx`, p95 latency, throughput; invariants checked
+      after the run (sum of balances, no negatives). Watch connection pool saturation and lock
+      waits; findings feed phase 10 (timeouts, `lock_timeout`, pool size).
+- [x] Document how to run and read the results (README), numbers in `docs/assumptions.md`.
+
+Done when: `make up && make e2e` green 5 runs in a row on the same database; `make load` meets
+the agreed thresholds with invariants intact.
+
 ## Phase 10 — Hardening & polish
 
 - [ ] Request size limit, timeouts, structured logging (`log/slog`), request id.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
-- [ ] `golangci-lint` in `make lint`; GitHub Actions CI (lint + test).
+- [ ] `golangci-lint` in `make lint`; GitHub Actions CI (lint + test; e2e from phase 9.1 on a compose cluster).
 - [ ] Fitness functions (architecture tests, ArchUnit analogue): enforce ADR 0002 dependency rules
       (`api/rest` → `service` → `repository`; `domain`/`money` import nothing from the project).
       Compare and pick: `arch-go` (YAML: dependencies, package contents, naming — closest to ArchUnit),
