@@ -170,24 +170,21 @@ the agreed thresholds with invariants intact.
       its own file.
 - [ ] Request size limit, timeouts, structured logging (`log/slog`), request id.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
-- [ ] `golangci-lint` in `make lint`; GitHub Actions CI (lint + test; e2e from phase 9.1 on a compose cluster).
-- [ ] Fitness functions (architecture tests, ArchUnit analogue): enforce ADR 0002 dependency rules
-      (`api/rest` → `service` → `repository`; `domain`/`money` import nothing from the project).
-      Compare and pick: `arch-go` (YAML: dependencies, package contents, naming — closest to ArchUnit),
-      `go-arch-lint`, `depguard` (in golangci-lint), own stdlib test via `go/build`. Naming checks via
-      `revive`. Runs in `make test`/`make lint` and CI.
+- [x] `golangci-lint` and GitHub Actions CI: not now, moved to
+      [`out-of-scope-plans.md`](out-of-scope-plans.md) → Linting and CI.
+- [x] Fitness functions: not now — the code is small and every diff is reviewed by hand;
+      after a split into modules, nested `internal/` enforces their boundaries for free. Moved to
+      [`out-of-scope-plans.md`](out-of-scope-plans.md) (architecture tests, coverage, quality gates).
 
 ## Phase 10a — Network security (optional, decide later)
 
 - TLS (client → proxy, app → Postgres, mTLS between services): out of scope for the assignment,
   see [`out-of-scope-plans.md`](out-of-scope-plans.md).
-- [ ] DB credentials from secrets, not in compose files.
 - [x] Network isolation in compose: separate `frontend`/`backend` networks, DB and app replicas not
       exposed on the host, only the proxy is. → `frontend` / `backend` / `data` (only app → db),
       dev override publishes Postgres on 127.0.0.1 only.
-- [ ] If Kubernetes manifests are added: `NetworkPolicy` (default deny; proxy → app, app → db only),
-      (mTLS between services: `out-of-scope-plans.md`).
-- [ ] Document the threat model and what is in/out of scope in `docs/assumptions.md` or an ADR.
+- Kubernetes, `NetworkPolicy`, DB credentials from secrets, infrastructure as code, authentication,
+  metrics/dashboards/alerts, threat model: out of scope, see [`out-of-scope-plans.md`](out-of-scope-plans.md).
 
 ## Phase 11 — Docs & delivery
 
