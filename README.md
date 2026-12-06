@@ -26,14 +26,15 @@ make down      # stop (make reset also drops the database volume)
 
 | Method & path | Purpose | Success | Errors |
 |---|---|---|---|
-| `POST /payments` | bulk payment from one payer (the assignment) | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` | `400` malformed JSON · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds |
+| `POST /payments` | bulk payment from one payer (the assignment) | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` | `400` malformed JSON · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds · `504` over 30 s, nothing stored |
 | `GET /firms/{uuid}` | read a firm and its balance (helper) | `200 {"uuid", "name", "balance_cents"}` | `404` unknown firm |
 | `POST /firms` | create a firm (helper) | `201` + `Location` | `400` · `413` · `422` |
 | `GET /healthz` | liveness | `200 {}` | — |
 
 Errors are `{"error": "...", "field": "..."}`, e.g. `422 {"error": "must be at most 1000 characters",
 "field": "payments[2].description"}`; the first error found is reported. Payment `amount` is a
-dollar string (`"1200.75"`); firm balances are integer cents.
+dollar string (`"1200.75"`); firm balances are integer cents. Every response carries an
+`X-Request-ID` header (the client's own, if it sent a well-formed one), the key to its log lines.
 
 **Strict request bodies:** a field the API doesn't define is rejected with
 `400 {"error": "unknown field \"currency\""}`, not ignored. A typo such as `"payee_uuid"` then
@@ -76,6 +77,10 @@ Concurrent requests (ADR 0004): the payer's balance is checked and debited in on
 under a row lock, so parallel requests queue up and each gets the true answer (`201` or `422`),
 never an overdraft or a "retry" error. Requests go through nginx to 3 replicas (ADR 0005).
 
+Timeouts: a request that takes longer than 30 s (e.g. queued behind a long lock) is cancelled,
+its transaction rolled back, and the client gets `504 {"error": "request timeout"}`. nginx waits
+35 s, so the app always answers first. Details: `docs/assumptions.md` → Deployment and connection pool.
+
 Run the app from source against the compose database:
 
 ```bash
@@ -83,13 +88,20 @@ make db-up     # Postgres only, on localhost:5432
 make run       # go run ./cmd/server
 ```
 
-Configuration (environment variables): `HTTP_ADDR` (`:8080`), `DATABASE_URL`
-(local compose DB by default; `pool_max_conns` etc. accepted), `MIGRATE_ON_START` (`true`), `REQUEST_TIMEOUT` (`30s`, keep below nginx `proxy_read_timeout`),
-`SHUTDOWN_TIMEOUT` (`10s`), `LOG_LEVEL` (`info`; `debug`, `warn`, `error`).
+Configuration (environment variables):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HTTP_ADDR` | `:8080` | listen address |
+| `DATABASE_URL` | local compose DB | Postgres URL; pgxpool options such as `pool_max_conns` accepted |
+| `MIGRATE_ON_START` | `true` | apply embedded migrations on start (safe with replicas) |
+| `REQUEST_TIMEOUT` | `30s` | per-request deadline → `504`; keep below nginx `proxy_read_timeout` (35s) |
+| `SHUTDOWN_TIMEOUT` | `10s` | graceful shutdown wait for in-flight requests |
+| `LOG_LEVEL` | `info` | `debug` (adds health checks), `info`, `warn`, `error` |
 
 Logs are JSON lines on stdout (app and nginx), linked by `request_id` (also returned as the
 `X-Request-ID` header); fields: `docs/assumptions.md` → Logging. Example:
-`make logs | grep '"request_id":"<id>"'`.
+`make logs | grep '"request_id":"<id>"'`. Log shipping (Loki, OpenSearch) is out of scope.
 
 ## Build & test
 
@@ -115,6 +127,15 @@ threshold, or the sum of balances changed. Measured results: [`test/load/results
 
 ## Layout
 
-`cmd/server` entry point · `internal/api/rest` HTTP · `internal/service` business logic ·
-`internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `internal/logging` JSON logger, request id · `migrations/` SQL schema · `deploy/` compose, nginx and seed · `scripts/` demo ·
-`api/` HTTP request examples · `test/e2e`, `test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.
+`cmd/server` entry point · `internal/api/rest` HTTP and middleware · `internal/service` business
+logic · `internal/repository` Postgres · `internal/domain` entities and errors · `internal/money`
+amounts · `internal/logging` JSON logger, request id · `migrations/` SQL schema · `deploy/`
+compose, nginx and seed · `scripts/` demo · `api/` HTTP request examples · `test/e2e`,
+`test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.
+
+## Not in this assignment
+
+Deliberately left out, with how we would do them: [`out-of-scope-plans.md`](out-of-scope-plans.md).
+Technical: TLS, linting and CI, fitness functions, Kubernetes and infrastructure, threat model,
+authentication, rate limiting, metrics, dashboards and alerts, log shipping. Product: multiple
+currencies, currency conversion, a double-entry ledger, an audit trail.

@@ -18,7 +18,8 @@ reviews every diff. Explain non-obvious Go idioms briefly (Java analogies welcom
 
 - Go (latest stable), one module, standard library `net/http` router (Go 1.22+ patterns).
 - PostgreSQL, driver `pgx/v5` (`pgxpool`), migrations `golang-migrate` (plain SQL).
-- Logging `log/slog`. Tests: `testing` + `httptest`, real Postgres for integration/concurrency tests.
+- Logging `log/slog`, JSON lines on stdout via `internal/logging`. Tests: `testing` + `httptest`,
+  real Postgres for integration/concurrency tests, k6 for load.
 - Docker multi-stage build; `deploy/docker-compose.yml` (Postgres, app replicas, nginx).
 - Prefer commonly used libraries; adding a new dependency needs a one-line justification.
 
@@ -104,7 +105,7 @@ make e2e        # e2e tests through nginx against `make up` (BASE_URL to overrid
 make load       # k6 load test against `make up` (RATE, HOT_RATE, DURATION, P95_MS)
 make fuzz       # fuzz internal/money (FUZZTIME=60s per target)
 make cover      # tests with coverage summary
-make lint       # go vet + gofmt check (+ golangci-lint once added)
+make lint       # go vet + gofmt check (golangci-lint and CI: out-of-scope-plans.md)
 make fmt        # gofmt -w .
 make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
 make reset      # down + drop the DB volume
@@ -137,6 +138,24 @@ Update this section when the Makefile changes.
   `api/rest` handlers return `error`; `handleErrors` maps every error to HTTP in one place
   (`writeError`, the `@ControllerAdvice` analogue) and never leaks internals.
 - Prefer the standard library when it covers the need (e.g. `net/http` routing, `log/slog`, `uuid`).
+- HTTP middleware lives in `api/rest`, one file per concern (`request_timeout.go`,
+  `request_logging.go`); the chain is assembled in `NewRouter`.
+
+### Timeouts
+- Every request has a deadline (`REQUEST_TIMEOUT`, 30s): all I/O must take the request's `ctx`,
+  so pgx can cancel pool, lock and query waits; `context.DeadlineExceeded` → `504`.
+- Layering: app deadline < nginx `proxy_read_timeout` (35s). Change `REQUEST_TIMEOUT` in
+  `deploy/docker-compose.yml` and `proxy_read_timeout` in `deploy/nginx.conf` together.
+- No separate `lock_timeout`/`statement_timeout`; a new one must stay below the request deadline.
+
+### Logging
+- Standard `slog` keys (`time`, `level`, `msg`); other fields flat `snake_case`
+  (`request_id`, `duration_s`, `status`). Field list: `docs/assumptions.md` → Logging.
+- Log with the `*Context` methods (`logger.ErrorContext(ctx, ...)`): `request_id` is added from
+  the context automatically. No `fmt.Println` / `log.Printf`.
+- One access line per request is written by middleware; handlers don't log successes. `500` →
+  `ERROR` (in `writeError`), `504` → `WARN`.
+- Never log request/response bodies (amounts, descriptions) or `DATABASE_URL` (password).
 
 ### Database
 - **Never edit an existing migration script** — only add new ones (golang-migrate has no checksums,
@@ -185,4 +204,11 @@ Update this section when the Makefile changes.
 
 ## Procedures
 
-_To be extended as the project grows (e.g. "add a migration", "add an endpoint", "run the concurrency demo")._
+- **Trace one request:** take `X-Request-ID` from the response, then
+  `make logs | grep '"request_id":"<id>"'` (nginx line + app access line + any error line).
+- **Change the request timeout:** `REQUEST_TIMEOUT` in `deploy/docker-compose.yml` and
+  `proxy_read_timeout` (5s more) in `deploy/nginx.conf`; update `docs/assumptions.md`.
+- **Add an out-of-scope idea:** a `###` entry in `out-of-scope-plans.md` under Technical or
+  Non-technical (product): what, why it matters, how, depends on.
+
+_To be extended as the project grows (e.g. "add a migration", "add an endpoint")._
