@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 # Adds the dev override: Postgres published on 127.0.0.1:5432 for `make run` (db-up only).
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
 
-.PHONY: build run test test-unit e2e fuzz cover lint fmt clean up down reset logs db-up seed psql demo
+.PHONY: build run test test-unit e2e load fuzz cover lint fmt clean up down reset logs db-up seed psql demo
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -17,6 +17,14 @@ test:
 # End-to-end tests against the running cluster (`make up` first); BASE_URL overrides nginx :8080.
 e2e:
 	go test -race -count=1 -tags e2e ./test/e2e/
+
+# Load test with k6 against the running cluster (`make up` first). k6 runs in Docker on the
+# compose frontend network and calls nginx directly. Tunables: RATE, HOT_RATE, DURATION, P95_MS.
+K6_IMAGE := grafana/k6:2.4.0
+load:
+	docker run --rm --network firm-payments_frontend -v "$(CURDIR)/test/load:/scripts:ro" \
+		-e BASE_URL=http://nginx -e RATE -e HOT_RATE -e DURATION -e P95_MS \
+		$(K6_IMAGE) run --quiet /scripts/payments.js
 
 # Unit tests only: skips tests that need Docker/Postgres.
 test-unit:
