@@ -84,7 +84,8 @@ make run       # go run ./cmd/server
 ```
 
 Configuration (environment variables): `HTTP_ADDR` (`:8080`), `DATABASE_URL`
-(local compose DB by default; `pool_max_conns` etc. accepted), `MIGRATE_ON_START` (`true`), `SHUTDOWN_TIMEOUT` (`10s`).
+(local compose DB by default; `pool_max_conns` etc. accepted), `MIGRATE_ON_START` (`true`), `REQUEST_TIMEOUT` (`30s`, keep below nginx `proxy_read_timeout`),
+`SHUTDOWN_TIMEOUT` (`10s`).
 
 ## Build & test
 

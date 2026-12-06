@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -176,4 +177,32 @@ func assertNothingChanged(t *testing.T, pool *pgxpool.Pool, before map[int64]fir
 	if n := len(readPayments(t, pool)); n != 0 {
 		t.Errorf("stored %d payments, want 0", n)
 	}
+}
+
+func TestPayments_CreateBatch_GivesUpWhenContextExpiresWhileWaitingForLock(t *testing.T) {
+	pool := openTestDB(t)
+	seedSampleFirms(t, pool)
+	before := readFirmStates(t, pool)
+
+	// Another transaction holds the payer's row lock and never lets go within the deadline.
+	locker, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = locker.Rollback(context.Background()) }()
+	if _, err := locker.Exec(context.Background(), `SELECT 1 FROM firms WHERE id = 1 FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	err = NewPayments(pool).CreateBatch(ctx, sampleBatch())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+
+	if err := locker.Rollback(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertNothingChanged(t, pool, before)
 }

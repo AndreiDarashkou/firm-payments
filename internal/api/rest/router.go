@@ -4,11 +4,13 @@ package rest
 import (
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 // NewRouter registers all HTTP routes and returns the root handler.
 // Every handler returns its error; handleErrors maps errors to responses in one place.
-func NewRouter(logger *slog.Logger, firms FirmService, payments PaymentService) http.Handler {
+// Each request is cut off after requestTimeout (504).
+func NewRouter(logger *slog.Logger, requestTimeout time.Duration, firms FirmService, payments PaymentService) http.Handler {
 	mux := http.NewServeMux()
 	handle := func(pattern string, h handlerFunc) {
 		mux.HandleFunc(pattern, handleErrors(logger, h))
@@ -23,7 +25,7 @@ func NewRouter(logger *slog.Logger, firms FirmService, payments PaymentService) 
 	ph := &paymentHandlers{svc: payments}
 	handle("POST /payments", ph.create)
 
-	return mux
+	return limitRequestDuration(requestTimeout, mux)
 }
 
 // handleHealth reports that the process is up. It does not check dependencies yet.

@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,7 @@ func TestHandleErrors(t *testing.T) {
 		{name: "not found", err: fmt.Errorf("get firm: %w", domain.ErrNotFound), wantStatus: http.StatusNotFound, wantBody: `{"error":"not found"}`},
 		{name: "already exists", err: domain.ErrAlreadyExists, wantStatus: http.StatusConflict, wantBody: `{"error":"already exists"}`},
 		{name: "insufficient funds", err: fmt.Errorf("create payment batch: %w", domain.ErrInsufficientFunds), wantStatus: http.StatusUnprocessableEntity, wantBody: `{"error":"insufficient funds"}`},
+		{name: "deadline exceeded", err: fmt.Errorf("create payment batch: %w", context.DeadlineExceeded), wantStatus: http.StatusGatewayTimeout, wantBody: `{"error":"request timeout"}`},
 		{name: "unexpected error is hidden", err: errors.New("dial tcp 10.0.0.5:5432: connection refused"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"internal error"}`},
 	}
 	for _, tt := range tests {

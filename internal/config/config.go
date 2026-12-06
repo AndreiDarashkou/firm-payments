@@ -14,6 +14,7 @@ const DefaultDatabaseURL = "postgres://payments:payments@localhost:5432/payments
 // Config holds all runtime settings of the service.
 type Config struct {
 	HTTPAddr        string
+	RequestTimeout  time.Duration // keep below nginx proxy_read_timeout (deploy/nginx.conf)
 	ShutdownTimeout time.Duration
 	DatabaseURL     string
 	MigrateOnStart  bool
@@ -23,9 +24,18 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
+		RequestTimeout:  30 * time.Second,
 		ShutdownTimeout: 10 * time.Second,
 		DatabaseURL:     getEnv("DATABASE_URL", DefaultDatabaseURL),
 		MigrateOnStart:  true,
+	}
+
+	if v, ok := os.LookupEnv("REQUEST_TIMEOUT"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return Config{}, fmt.Errorf("parse REQUEST_TIMEOUT %q: must be a positive duration", v)
+		}
+		cfg.RequestTimeout = d
 	}
 
 	if v, ok := os.LookupEnv("SHUTDOWN_TIMEOUT"); ok {

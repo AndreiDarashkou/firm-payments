@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AndreiDarashkou/firm-payments/internal/domain"
 	"github.com/AndreiDarashkou/firm-payments/internal/service"
@@ -87,7 +88,7 @@ func TestCreatePayments(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/payments", strings.NewReader(tt.body))
 
-			NewRouter(slog.New(slog.DiscardHandler), &fakeFirmService{}, svc).ServeHTTP(rec, req)
+			NewRouter(slog.New(slog.DiscardHandler), time.Minute, &fakeFirmService{}, svc).ServeHTTP(rec, req)
 
 			assertResponse(t, rec, tt.wantStatus, tt.wantBody)
 		})
@@ -99,7 +100,7 @@ func TestCreatePayments_PassesRequestToService(t *testing.T) {
 	body := `{"payer_firm_uuid":"` + testUUID + `","payments":[{"amount":"1200.75","payee_firm_uuid":"` + payeeUUID + `","description":"Q4"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/payments", strings.NewReader(body))
 
-	NewRouter(slog.New(slog.DiscardHandler), &fakeFirmService{}, svc).ServeHTTP(httptest.NewRecorder(), req)
+	NewRouter(slog.New(slog.DiscardHandler), time.Minute, &fakeFirmService{}, svc).ServeHTTP(httptest.NewRecorder(), req)
 
 	want := service.CreatePaymentsInput{
 		PayerFirmUUID: testUUID,

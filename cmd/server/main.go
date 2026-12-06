@@ -56,7 +56,7 @@ func startServer(logger *slog.Logger) error {
 	firmRepo := repository.NewFirms(pool)
 	firms := service.NewFirms(firmRepo)
 	payments := service.NewPayments(firmRepo, repository.NewPayments(pool))
-	handler := rest.NewRouter(logger, firms, payments)
+	handler := rest.NewRouter(logger, cfg.RequestTimeout, firms, payments)
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -72,6 +72,10 @@ func runServer(ctx context.Context, ln net.Listener, handler http.Handler, cfg c
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second, // whole request incl. body: cuts off slow senders
+		// Longer than the request deadline, so the 504 written at the deadline still gets out.
+		WriteTimeout: cfg.RequestTimeout + 5*time.Second,
+		IdleTimeout:  120 * time.Second, // keep-alive connections from nginx
 	}
 
 	errCh := make(chan error, 1)

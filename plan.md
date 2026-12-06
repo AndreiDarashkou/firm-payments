@@ -168,7 +168,11 @@ the agreed thresholds with invariants intact.
       `firms.balance_cents` today). Cleanup: no unreachable code (`deadcode`), unused
       `domain.Payment.ID` removed, firm row scanning shared, uuid canonicalisation unexported in
       its own file.
-- [ ] Request size limit, timeouts, structured logging (`log/slog`), request id.
+- [x] Request size limit (1 MiB, `413`, done in phase 6).
+- [x] Timeouts: request deadline `REQUEST_TIMEOUT` (30s) → `504`, pgx cancels pool/lock/query waits and
+      the transaction rolls back; `http.Server` read/write/idle timeouts; nginx `proxy_read_timeout`
+      35s (above the app's). Rate limiting: out of scope.
+- [ ] Structured logging (`log/slog`, JSON, standard keys), access log, request id.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
 - [x] `golangci-lint` and GitHub Actions CI: not now, moved to
       [`out-of-scope-plans.md`](out-of-scope-plans.md) → Linting and CI.

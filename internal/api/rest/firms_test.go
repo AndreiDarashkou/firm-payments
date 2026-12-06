@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AndreiDarashkou/firm-payments/internal/domain"
 	"github.com/AndreiDarashkou/firm-payments/internal/service"
@@ -35,7 +36,7 @@ func (f *fakeFirmService) Get(_ context.Context, uuid string) (domain.Firm, erro
 }
 
 func newTestRouter(svc FirmService) http.Handler {
-	return NewRouter(slog.New(slog.DiscardHandler), svc, &fakePaymentService{})
+	return NewRouter(slog.New(slog.DiscardHandler), time.Minute, svc, &fakePaymentService{})
 }
 
 func TestCreateFirm(t *testing.T) {

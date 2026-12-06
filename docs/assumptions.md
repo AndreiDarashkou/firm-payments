@@ -48,6 +48,7 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 | `413` | body larger than 1 MiB |
 | `422` | well-formed request that breaks a business rule: validation, unknown firm in the body, insufficient funds |
 | `500` | unexpected error (details only in logs) |
+| `504` | request took longer than `REQUEST_TIMEOUT` (30s): `{"error": "request timeout"}`; nothing was stored |
 
 ## Firms API (auxiliary)
 
@@ -134,8 +135,16 @@ for migrations).
 - A payment transaction holds a connection while it waits for a locked firm row. Requests to one
   hot payer are serialized by the row lock anyway, so a bigger pool only means more connections
   waiting. When all 10 are busy, further requests wait in the pool queue.
-- Waiting is bounded only by the client for now; request and `lock_timeout` limits come with
-  hardening (phase 10).
+- Waiting is bounded by the request deadline `REQUEST_TIMEOUT` (30s): when it passes, pgx
+  cancels the wait (pool queue, row lock or query), the transaction rolls back and the client gets
+  `504`. Retrying after a `504` is safe except in a narrow window: if the deadline passes right
+  after `COMMIT`, the payment is stored although the client saw `504`. Closing that window needs
+  idempotency keys (phase 10).
+- Timeouts are layered so the innermost one fires first: app request deadline 30s < nginx
+  `proxy_read_timeout` 35s (change both together: `deploy/docker-compose.yml`, `deploy/nginx.conf`);
+  `http.Server` `ReadTimeout` 10s against slow senders, `WriteTimeout` = request deadline + 5s,
+  `IdleTimeout` 120s. No separate `lock_timeout`/`statement_timeout`: the request deadline
+  already covers them, and a second knob would have to be kept below it.
 
 ## Non-functional numbers (load test baseline)
 
