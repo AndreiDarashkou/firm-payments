@@ -2,7 +2,6 @@ package domain
 
 // Payment moves AmountCents from the payer firm to the payee firm.
 type Payment struct {
-	ID          int64
 	PayerFirmID int64
 	PayeeFirmID int64
 	AmountCents int64

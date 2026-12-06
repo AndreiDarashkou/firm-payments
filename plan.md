@@ -163,6 +163,11 @@ the agreed thresholds with invariants intact.
 
 ## Phase 10 — Hardening & polish
 
+- [x] Structure review: stay layered — the ADR 0002 trigger for domain modules (a third aggregate)
+      is not reached; the crux for a later split is who owns balance updates (`payments` writes
+      `firms.balance_cents` today). Cleanup: no unreachable code (`deadcode`), unused
+      `domain.Payment.ID` removed, firm row scanning shared, uuid canonicalisation unexported in
+      its own file.
 - [ ] Request size limit, timeouts, structured logging (`log/slog`), request id.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
 - [ ] `golangci-lint` in `make lint`; GitHub Actions CI (lint + test; e2e from phase 9.1 on a compose cluster).

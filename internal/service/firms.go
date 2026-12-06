@@ -60,7 +60,7 @@ func (s *Firms) Create(ctx context.Context, in CreateFirmInput) (domain.Firm, er
 // Get returns the firm with the given public uuid. A malformed uuid can't match
 // any firm, so it is reported as domain.ErrNotFound.
 func (s *Firms) Get(ctx context.Context, firmUUID string) (domain.Firm, error) {
-	canonical, ok := CanonicalizeUUID(firmUUID)
+	canonical, ok := canonicalizeUUID(firmUUID)
 	if !ok {
 		return domain.Firm{}, domain.ErrNotFound
 	}
@@ -69,14 +69,4 @@ func (s *Firms) Get(ctx context.Context, firmUUID string) (domain.Firm, error) {
 		return domain.Firm{}, fmt.Errorf("get firm %s: %w", canonical, err)
 	}
 	return f, nil
-}
-
-// CanonicalizeUUID parses s and returns it in canonical lowercase form, so that
-// "3F1C9A2E-..." and "3f1c9a2e-..." find the same firm.
-func CanonicalizeUUID(s string) (string, bool) {
-	u, err := uuid.Parse(s)
-	if err != nil {
-		return "", false
-	}
-	return u.String(), true
 }

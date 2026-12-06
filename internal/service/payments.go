@@ -126,7 +126,7 @@ func (r paymentsRequest) firmUUIDs() []string {
 
 // validatePaymentsInput checks everything that doesn't need the database.
 func validatePaymentsInput(in CreatePaymentsInput) (paymentsRequest, error) {
-	payerUUID, ok := CanonicalizeUUID(in.PayerFirmUUID)
+	payerUUID, ok := canonicalizeUUID(in.PayerFirmUUID)
 	if !ok {
 		return paymentsRequest{}, &domain.ValidationError{Field: "payer_firm_uuid", Reason: "must be a valid uuid"}
 	}
@@ -143,7 +143,7 @@ func validatePaymentsInput(in CreatePaymentsInput) (paymentsRequest, error) {
 		if err != nil {
 			return paymentsRequest{}, &domain.ValidationError{Field: paymentField(i, "amount"), Reason: err.Error()}
 		}
-		payeeUUID, ok := CanonicalizeUUID(p.PayeeFirmUUID)
+		payeeUUID, ok := canonicalizeUUID(p.PayeeFirmUUID)
 		switch {
 		case !ok:
 			return paymentsRequest{}, &domain.ValidationError{Field: paymentField(i, "payee_firm_uuid"), Reason: "must be a valid uuid"}

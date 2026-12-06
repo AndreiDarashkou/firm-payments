@@ -64,7 +64,7 @@ func readFirmStates(t *testing.T, pool *pgxpool.Pool) map[int64]firmState {
 func readPayments(t *testing.T, pool *pgxpool.Pool) []domain.Payment {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
-		`SELECT id, payer_firm_id, payee_firm_id, amount_cents, description FROM payments ORDER BY id`)
+		`SELECT payer_firm_id, payee_firm_id, amount_cents, description FROM payments ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func readPayments(t *testing.T, pool *pgxpool.Pool) []domain.Payment {
 	var payments []domain.Payment
 	for rows.Next() {
 		var p domain.Payment
-		if err := rows.Scan(&p.ID, &p.PayerFirmID, &p.PayeeFirmID, &p.AmountCents, &p.Description); err != nil {
+		if err := rows.Scan(&p.PayerFirmID, &p.PayeeFirmID, &p.AmountCents, &p.Description); err != nil {
 			t.Fatal(err)
 		}
 		payments = append(payments, p)
@@ -107,7 +107,6 @@ func TestPayments_CreateBatch_Sample(t *testing.T) {
 		t.Fatalf("stored %d payments, want %d", len(got), len(want))
 	}
 	for i := range want {
-		want[i].ID = int64(i + 1)
 		if got[i] != want[i] {
 			t.Errorf("payment %d = %+v, want %+v", i, got[i], want[i])
 		}

@@ -108,7 +108,7 @@ func TestFirms_Create_GeneratesUUID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c, ok := CanonicalizeUUID(a.UUID); !ok || c != a.UUID {
+	if c, ok := canonicalizeUUID(a.UUID); !ok || c != a.UUID {
 		t.Errorf("uuid %q is not in canonical form", a.UUID)
 	}
 	if a.UUID == b.UUID {

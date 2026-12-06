@@ -15,6 +15,9 @@ import (
 // SQLSTATE codes we map to domain errors.
 const pgUniqueViolation = "23505"
 
+// firmColumns is the column list every firm query selects; scanFirm reads it back.
+const firmColumns = `id, uuid, name, balance_cents`
+
 // Firms stores firms in Postgres.
 type Firms struct {
 	pool *pgxpool.Pool
@@ -43,10 +46,7 @@ func (r *Firms) Create(ctx context.Context, f domain.Firm) (domain.Firm, error) 
 
 // GetByUUID returns the firm with the given uuid or domain.ErrNotFound.
 func (r *Firms) GetByUUID(ctx context.Context, uuid string) (domain.Firm, error) {
-	var f domain.Firm
-	err := r.pool.QueryRow(ctx,
-		`SELECT id, uuid, name, balance_cents FROM firms WHERE uuid = $1`, uuid,
-	).Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents)
+	f, err := scanFirm(r.pool.QueryRow(ctx, `SELECT `+firmColumns+` FROM firms WHERE uuid = $1`, uuid))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Firm{}, domain.ErrNotFound
 	}
@@ -59,17 +59,22 @@ func (r *Firms) GetByUUID(ctx context.Context, uuid string) (domain.Firm, error)
 // FindByUUIDs returns the firms that exist among uuids, in any order; unknown uuids are skipped.
 func (r *Firms) FindByUUIDs(ctx context.Context, uuids []string) ([]domain.Firm, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT id, uuid, name, balance_cents FROM firms WHERE uuid = ANY($1)`, uuids)
+		`SELECT `+firmColumns+` FROM firms WHERE uuid = ANY($1)`, uuids)
 	if err != nil {
 		return nil, fmt.Errorf("select firms: %w", err)
 	}
 	firms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Firm, error) {
-		var f domain.Firm
-		err := row.Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents)
-		return f, err
+		return scanFirm(row)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("scan firms: %w", err)
 	}
 	return firms, nil
+}
+
+// scanFirm reads one row selected with firmColumns.
+func scanFirm(row pgx.Row) (domain.Firm, error) {
+	var f domain.Firm
+	err := row.Scan(&f.ID, &f.UUID, &f.Name, &f.BalanceCents)
+	return f, err
 }
