@@ -28,6 +28,32 @@ Content-Type: application/json
   ]
 }
 
+### Retry with an Idempotency-Key → 201 the first time, then 201 + Idempotent-Replayed: true
+# Send it twice: Nair pays Lopez 10.00 only once. Change the key for a new payment.
+POST {{host}}/payments
+Content-Type: application/json
+Idempotency-Key: example-order-1
+
+{
+  "payer_firm_uuid": "{{nair}}",
+  "payments": [
+    { "amount": "10", "payee_firm_uuid": "{{lopez}}", "description": "Referral fee" }
+  ]
+}
+
+### Same Idempotency-Key, different request → 422 {"error":"already used for a different request","field":"Idempotency-Key"}
+# Run the request above first.
+POST {{host}}/payments
+Content-Type: application/json
+Idempotency-Key: example-order-1
+
+{
+  "payer_firm_uuid": "{{nair}}",
+  "payments": [
+    { "amount": "11", "payee_firm_uuid": "{{lopez}}", "description": "Referral fee" }
+  ]
+}
+
 ### Insufficient funds → 422 {"error":"insufficient funds"}
 # Lopez starts with 500.00.
 POST {{host}}/payments

@@ -8,10 +8,10 @@ Tick a box only after its "Done when" check has actually been run.
 
 - [x] Install Go toolchain (go1.27.4).
 - [x] Git repo + GitHub remote `AndreiDarashkou/firm-payments` (already existed).
-- [ ] First commit with `.gitignore`, `HANDOFF.md`, `plan.md`, `CLAUDE.md` — after owner review.
+- [x] First commit with `.gitignore`, `HANDOFF.md`, `plan.md`, `CLAUDE.md` — after owner review.
 - [x] `.claude/settings.json` hook (`SessionEnd` + `Stop`) copying the session transcript to
       `ai-logs/raw/<date>-<session-id>.jsonl` (`scripts/save-transcript.sh`).
-- [ ] Push to the private GitHub repo.
+- [x] Push to the private GitHub repo (`origin/main` exists; pushes are done by the owner).
 
 Done when: `git log` shows the first commit; a finished Claude session leaves a file in `ai-logs/raw/`.
 
@@ -175,7 +175,12 @@ the agreed thresholds with invariants intact.
 - [x] Structured logging: JSON lines with standard `slog` keys (`time`, `level`, `msg`) from app
       and nginx, access log, `X-Request-ID` end to end, `LOG_LEVEL`. Shipping to Loki /
       OpenSearch: out of scope.
-- [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
+- [x] Idempotency: discuss, optionally `Idempotency-Key` header + table.
+      → ADR 0007: optional `Idempotency-Key`, table `payment_batches` (one row per stored request,
+      `payments.batch_id`), unique (payer, key) + request hash; replay → `201` +
+      `Idempotent-Replayed: true`, other request → `422`. Batch semantics (no partial batches,
+      ordering) in `docs/assumptions.md`; expiry, partial batches, scheduled payments →
+      `out-of-scope-plans.md`.
 - [x] `golangci-lint` and GitHub Actions CI: not now, moved to
       [`out-of-scope-plans.md`](out-of-scope-plans.md) → Linting and CI.
 - [x] Fitness functions: not now — the code is small and every diff is reviewed by hand;

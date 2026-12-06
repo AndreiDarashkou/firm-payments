@@ -26,7 +26,7 @@ make down      # stop (make reset also drops the database volume)
 
 | Method & path | Purpose | Success | Errors |
 |---|---|---|---|
-| `POST /payments` | bulk payment from one payer (the assignment) | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` | `400` malformed JSON · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds · `504` over 30 s, nothing stored |
+| `POST /payments` | bulk payment from one payer (the assignment); optional `Idempotency-Key` header | `201 {"payer_firm_uuid", "total_amount", "payments_count"}` (+ `Idempotent-Replayed: true` on a replay) | `400` malformed JSON · `413` body > 1 MiB · `422` validation, unknown firm, insufficient funds, key reused for another request · `504` over 30 s, nothing stored |
 | `GET /firms/{uuid}` | read a firm and its balance (helper) | `200 {"uuid", "name", "balance_cents"}` | `404` unknown firm |
 | `POST /firms` | create a firm (helper) | `201` + `Location` | `400` · `413` · `422` |
 | `GET /healthz` | liveness | `200 {}` | — |
@@ -81,6 +81,11 @@ Postgres sit on internal Docker networks, and only the app replicas can reach th
 Concurrent requests (ADR 0004): the payer's balance is checked and debited in one `UPDATE`
 under a row lock, so parallel requests queue up and each gets the true answer (`201` or `422`),
 never an overdraft or a "retry" error. Requests go through nginx to 3 replicas (ADR 0005).
+
+Safe retries (ADR 0007): send an `Idempotency-Key` header (e.g. a uuid per logical request).
+A retry with the same key and body is never charged twice, whichever replica gets it: it
+returns the original `201` with `Idempotent-Replayed: true`. The same key with a different body
+gives `422`. Without the header a resent request is a new payment.
 
 Timeouts: a request that takes longer than 30 s (e.g. queued behind a long lock) is cancelled,
 its transaction rolled back, and the client gets `504 {"error": "request timeout"}`. nginx waits

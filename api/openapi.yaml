@@ -18,6 +18,8 @@ info:
     - Firm uuids are case-insensitive and returned in canonical lowercase form.
     - Payment amounts are dollar strings (`"1200.75"`); firm balances are integer cents.
     - Every response carries `X-Request-ID`, the key to its log lines.
+    - `POST /payments` accepts an optional `Idempotency-Key`: retries with it are never
+      charged twice.
     - A request taking longer than 30 s is cancelled and rolled back: `504`.
 # No authentication: out of scope for the assignment (out-of-scope-plans.md).
 security: []
@@ -41,8 +43,14 @@ paths:
         Validation happens before any change; the first failing rule is reported. The balance
         check is atomic with the debit (row lock), so concurrent requests from the same payer
         never overdraw it.
+
+        With an `Idempotency-Key`, a repeat of a stored request (same payer and payments, on any
+        replica, also concurrently) changes nothing and returns the original `201` with
+        `Idempotent-Replayed: true`. Only stored requests occupy a key: after a `422` or `504`
+        the same key can be sent again.
       parameters:
         - $ref: '#/components/parameters/RequestID'
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -66,10 +74,15 @@ paths:
                       description: Bookkeeping cleanup, 3 clients
       responses:
         '201':
-          description: All payments stored, balances updated.
+          description: |
+            All payments stored, balances updated; or, with `Idempotent-Replayed: true`, the same
+            request was already stored under this `Idempotency-Key` and nothing changed.
           headers:
             X-Request-ID:
               $ref: '#/components/headers/RequestID'
+            Idempotent-Replayed:
+              description: '`true` if this is a replay of an already stored request; absent otherwise.'
+              schema: {type: string, enum: ['true']}
           content:
             application/json:
               schema:
@@ -85,8 +98,8 @@ paths:
         '422':
           description: |
             Well-formed request that breaks a rule: a field's format or limit, an unknown payer
-            or payee, the payer paying itself, a total over the int64 limit, or insufficient
-            funds. Nothing is stored.
+            or payee, the payer paying itself, a total over the int64 limit, insufficient
+            funds, or an invalid or reused `Idempotency-Key`. Nothing is stored.
           headers:
             X-Request-ID:
               $ref: '#/components/headers/RequestID'
@@ -107,6 +120,9 @@ paths:
                 payerIsPayee:
                   summary: The payer paying itself
                   value: {error: must differ from payer_firm_uuid, field: 'payments[0].payee_firm_uuid'}
+                idempotencyKeyReused:
+                  summary: The key was already used by this payer for a different request
+                  value: {error: already used for a different request, field: Idempotency-Key}
         '500':
           $ref: '#/components/responses/InternalError'
         '504':
@@ -238,6 +254,18 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{1,128}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Optional client-chosen key of one logical request, unique per payer (e.g. a uuid).
+        Retries with the same key and the same payments are charged once; the same key with
+        different payments gives `422`. Keys are kept indefinitely.
+      schema:
+        type: string
+        pattern: '^[!-~]{1,255}$'
+      example: 7f9c2d4e-1b3a-4c5d-8e6f-0a1b2c3d4e5f
   headers:
     RequestID:
       description: The request's id (the client's own if valid, otherwise generated).

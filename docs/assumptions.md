@@ -13,6 +13,8 @@ Column names follow the assignment exactly. Deviations:
 | `firms.uuid` | `TEXT` | `TEXT NOT NULL UNIQUE` | public identifier used in requests — must resolve to one firm |
 | all columns | — | `NOT NULL` | no meaningful "unknown" values |
 | `firms.version` | — | `BIGINT NOT NULL DEFAULT 0` | change counter, incremented on every balance change (migration 0003); not checked since ADR 0004 |
+| `payment_batches` | — | new table: `id`, `payer_firm_id`, `idempotency_key` (nullable), `request_hash`, `created_at` | one row per stored request; idempotency (ADR 0007, migration 0004) |
+| `payments.batch_id` | — | `BIGINT` FK → `payment_batches.id`, nullable | links the payments of one request; NULL for rows stored before migration 0004 |
 
 Extra constraints, a safety net behind service-level validation:
 
@@ -31,6 +33,10 @@ Extra constraints, a safety net behind service-level validation:
 | `firms_uuid_key (uuid)`, unique | firm lookup `WHERE uuid = ANY($1)` / `= $1`; guarantees one firm per uuid |
 | `payments_pkey (id)` | primary key; no reads by id yet |
 | `payments_payer_firm_id_idx`, `payments_payee_firm_id_idx` | **no query reads them yet** (0 scans after ~806k inserts in load tests) |
+| `payment_batches_payer_key_unique (payer_firm_id, idempotency_key)`, unique | idempotency key per payer: `ON CONFLICT` and the replay lookup; also covers the FK to `firms` |
+
+- No index on `payments.batch_id`: no query reads payments by batch yet (ADR 0007). Its FK only
+  matters for deleting a batch, which never happens.
 
 - No index on `balance_cents` or `version`: the balance condition is checked on the one row
   already found by `id` (verified with `EXPLAIN`).
@@ -70,7 +76,7 @@ Seeding with explicit ids does not advance the identity sequence, so `deploy/see
 | `404` | unknown or malformed firm uuid in the path |
 | `409` | uniqueness conflict (firm uuid) |
 | `413` | body larger than 1 MiB |
-| `422` | well-formed request that breaks a business rule: validation, unknown firm in the body, insufficient funds |
+| `422` | well-formed request that breaks a business rule: validation, unknown firm in the body, insufficient funds, idempotency key reused for a different request |
 | `500` | unexpected error (details only in logs) |
 | `504` | request took longer than `REQUEST_TIMEOUT` (30s): `{"error": "request timeout"}`; nothing was stored |
 
@@ -127,6 +133,40 @@ Validation (all `422` with `field`, nothing is stored):
   order, so opposite payments (A→B, B→A) can't deadlock. There is no `409` for payments and no
   retry is needed.
 
+### Processing a batch
+
+- **No partial batches.** Payments of one request are not processed one by one: one
+  transaction checks the total, writes all balance changes and inserts all rows. The result is
+  either the whole batch or nothing. If the process or the database dies mid-way, Postgres
+  rolls the open transaction back. The only uncertain case is the client not getting the
+  answer to a committed request (timeout, dropped connection); a retry with the same
+  `Idempotency-Key` resolves it (below).
+- **Order inside a batch doesn't matter.** The decision is made on the total, not payment by
+  payment, so no payment can be "the one that didn't fit". Payments are stored in request order.
+  Balance updates run in firm id order, which only serves locking (no deadlocks).
+- **Order between batches** is the order in which they reach the payer's row lock (arrival at the
+  database), not a client timestamp. The request has no date field. Ordering by a client-supplied
+  date would need a queue and delayed execution: out of scope. `payment_batches.created_at` records
+  when each batch was stored.
+- Accepting only the payments that fit ("pay what you can") is a product change, not a bug fix:
+  `out-of-scope-plans.md`.
+
+### Idempotency (ADR 0007)
+
+- Optional `Idempotency-Key` header, 1–255 printable ASCII characters without spaces
+  (otherwise `422`, field `Idempotency-Key`). Keys are scoped to the payer and kept forever.
+- Same key, same request → `201` with the same body and `Idempotent-Replayed: true`; nothing is
+  charged again, even if the balance no longer covers the total.
+- Same key, different request → `422 {"error": "already used for a different request", "field":
+  "Idempotency-Key"}`. "Same" means the same payer and the same payments in the same order:
+  amounts compared in cents (`"30"` = `"30.00"`), uuids case-insensitive, descriptions exact.
+- Only stored batches occupy a key. After `422` or `504` nothing is stored, so a retry with the
+  key is evaluated again.
+- Concurrent requests with one key (any replicas) wait for each other on the unique index:
+  exactly one is charged, the others are replays.
+- Without the header nothing changes: a resent request is a new batch and is charged again if the
+  balance allows (e2e `TestRace_DoubleSubmitIsChargedOnlyIfFundsAllow`).
+
 ## Network access
 
 `deploy/docker-compose.yml`, comments there:
@@ -163,9 +203,9 @@ for migrations).
   waiting. When all 10 are busy, further requests wait in the pool queue.
 - Waiting is bounded by the request deadline `REQUEST_TIMEOUT` (30s): when it passes, pgx
   cancels the wait (pool queue, row lock or query), the transaction rolls back and the client gets
-  `504`. Retrying after a `504` is safe except in a narrow window: if the deadline passes right
-  after `COMMIT`, the payment is stored although the client saw `504`. Closing that window needs
-  idempotency keys (phase 10).
+  `504`. If the deadline passes right after `COMMIT`, the payment is stored although the client
+  saw `504`. A retry with the same `Idempotency-Key` is always safe; without a key it can pay
+  twice.
 - Timeouts are layered so the innermost one fires first: app request deadline 30s < nginx
   `proxy_read_timeout` 35s (change both together: `deploy/docker-compose.yml`, `deploy/nginx.conf`);
   `http.Server` `ReadTimeout` 10s against slow senders, `WriteTimeout` = request deadline + 5s,

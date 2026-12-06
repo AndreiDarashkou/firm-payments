@@ -161,10 +161,60 @@ hand-written `api/openapi.yaml` describes it.
 - **Code generation** (`oapi-codegen`) of request/response types from the spec, if the API grows.
 - Depends on: client needs and the number of API consumers.
 
+### Idempotency keys: expiry and stricter use
+
+Implemented (ADR 0007): optional `Idempotency-Key`, kept forever in `payment_batches`.
+
+- **Expiry:** keys only need to outlive the client's retry window (e.g. 24 h). A periodic job
+  sets `idempotency_key = NULL` on old batches (the batch row stays: payments point to it).
+  Needs an index on `created_at` while the table is small, or a DBA-applied one later.
+- **Required key:** make the header mandatory for `POST /payments` (`400` without it) once all
+  clients send one: no accidental double charge at all. A breaking change, announced first.
+- **Remember denials too:** today a retry after `422` is evaluated again. Storing the `422`
+  answer would make the outcome stable even if money arrived in between; it needs a status
+  column on `payment_batches`.
+- Depends on: client behaviour (retry policy, whether they all send keys).
+
 ## Non-technical (product)
 
 Product decisions that would change the domain model. Each needs a business owner's answer before
 any design work.
+
+### Partial batches ("pay what fits")
+
+Today a batch is all or nothing, as the assignment requires (`docs/assumptions.md` → Processing a
+batch).
+
+- Option: accept the payments that fit the balance and deny the rest, returning per-payment
+  results (`207`-style body). Then the order of payments matters: request order, priority field,
+  or due date.
+- Questions for the business: is a partly paid batch acceptable to the payer and payees, who
+  chooses the order, how are the denied payments retried?
+- Depends on: a batch status and per-payment status in `payment_batches`/`payments`; a new API
+  version.
+
+### Duplicate payment warning
+
+Without an `Idempotency-Key`, a resent request is a new payment (ADR 0007). Deriving a key from
+the payload on the server was rejected: it would silently drop intended identical payments.
+
+- Option: detect a batch without a key that matches one from the same payer stored in the last N
+  minutes (same request hash). The batch **is still executed**, and the response carries a flag
+  (e.g. `possible_duplicate: true`) and a `WARN` is logged. A UI can then ask "you already sent
+  this payment, undo?".
+- Questions for the business: the window length; warn only, or require confirmation before
+  executing (a two-step flow); is undo a reversal payment?
+- Depends on: an index on `payment_batches (payer_firm_id, request_hash, created_at)`; the UI
+  flow; reversals (see Ledger).
+
+### Scheduled payments
+
+The request has no date: a batch is executed when it arrives.
+
+- A `pay_on` date per batch or payment, a queue of scheduled batches and a worker that executes
+  them in date order, with the same balance check at execution time; cancellation before the date.
+- Questions for the business: what if the balance is short on the day (retry, notify, cancel)?
+- Depends on: a background worker, batch statuses, notifications.
 
 ### Multiple currencies
 
