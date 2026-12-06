@@ -38,7 +38,8 @@ internal/
 test/e2e/              # black-box HTTP tests against the running cluster (build tag e2e)
 test/load/             # k6 load test scenarios
 migrations/            # NNNN_name.up.sql / .down.sql
-deploy/                # docker-compose.yml (db, 3 app replicas, nginx), .dev.yml override, nginx.conf, seed.sql
+api/                   # openapi.yaml (hand-written spec, Swagger UI at /docs), firm-payments.http examples
+deploy/                # docker-compose.yml (db, 3 app replicas, nginx, swagger-ui), .dev.yml override, nginx.conf, seed.sql
 scripts/               # helper scripts (transcript hook, demo, log rendering)
 docs/                  # task.md, assumptions.md, adr/NNNN-<slug>.md
 ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered markdown
@@ -106,6 +107,7 @@ make load       # k6 load test against `make up` (RATE, HOT_RATE, DURATION, P95_
 make fuzz       # fuzz internal/money (FUZZTIME=60s per target)
 make cover      # tests with coverage summary
 make lint       # go vet + gofmt check (golangci-lint and CI: out-of-scope-plans.md)
+make openapi-lint # validate api/openapi.yaml (Redocly CLI in Docker; api/redocly.yaml)
 make fmt        # gofmt -w .
 make up / down  # docker compose (deploy/docker-compose.yml) up --build -d / down
 make reset      # down + drop the DB volume
@@ -132,7 +134,9 @@ Update this section when the Makefile changes.
 ### Code
 - Concise, idiomatic Go: `gofmt`, errors wrapped with `%w`, `context.Context` first arg on I/O.
 - No global state; dependencies passed explicitly from `main`.
-- Status codes and validation rules are documented in `docs/assumptions.md` — keep code and doc in sync.
+- Status codes and validation rules are documented in `docs/assumptions.md` and `api/openapi.yaml`
+  (spec-first, no codegen) — keep code and both docs in sync; run `make openapi-lint` after
+  changing the spec.
 - Layer contracts: `repository` translates DB errors into `domain` errors (`ErrNotFound`,
   `ErrAlreadyExists`, ...); `service` validates and returns `*domain.ValidationError`;
   `api/rest` handlers return `error`; `handleErrors` maps every error to HTTP in one place

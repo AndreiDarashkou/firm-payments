@@ -45,6 +45,18 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # API docs: Swagger UI for api/openapi.yaml, served by nginx under /docs. "Try it out" calls the
+  # API on the same origin, so through nginx and the replicas like any client.
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.36.0
+    environment:
+      SWAGGER_JSON: /spec/openapi.yaml
+      BASE_URL: /docs
+    volumes:
+      - ../api/openapi.yaml:/spec/openapi.yaml:ro
+    networks: [backend]
+    restart: unless-stopped
+
   nginx:
     image: nginx:1.29-alpine
     volumes:
@@ -55,6 +67,7 @@ services:
     networks: [frontend, backend]
     depends_on:
       - app
+      - swagger-ui
     restart: unless-stopped
 
 networks:

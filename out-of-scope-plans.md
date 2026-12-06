@@ -146,6 +146,21 @@ needs to see problems before users report them.
 - Depends on: the monitoring stack of the platform (Prometheus/Grafana, a managed APM) and
   agreed SLOs.
 
+### API contract: RFC 9457 errors, contract tests, code generation
+
+Decided: keep the error body `{"error", "field"}` (first error only) for the assignment; the
+hand-written `api/openapi.yaml` describes it.
+
+- **RFC 9457 `application/problem+json`:** `{"type", "title", "status", "detail", "instance"}`
+  plus an `errors` array with every validation failure (`{"field", "detail"}`), not just the
+  first. A standard shape for clients and gateways. Needs: `writeError`, validation that
+  collects all errors, every test level, `openapi.yaml`, a version or a transition period for
+  existing clients.
+- **Contract tests:** validate every e2e response against `openapi.yaml` (e.g.
+  `kin-openapi`'s `openapi3filter`), so the spec can't drift from the code.
+- **Code generation** (`oapi-codegen`) of request/response types from the spec, if the API grows.
+- Depends on: client needs and the number of API consumers.
+
 ## Non-technical (product)
 
 Product decisions that would change the domain model. Each needs a business owner's answer before

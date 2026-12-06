@@ -55,6 +55,11 @@ fails loudly instead of being silently dropped, which matters for money.
 
 Full rules: [`docs/assumptions.md`](docs/assumptions.md).
 
+**OpenAPI:** [`api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1, written by hand), with
+Swagger UI at <http://localhost:8080/docs> after `make up`: "Try it out" calls the running
+cluster. **Postman:** Import → `api/openapi.yaml` builds a collection with all endpoints and
+examples. `make openapi-lint` validates the spec.
+
 Runnable examples for every endpoint, including error cases:
 [`api/firm-payments.http`](api/firm-payments.http). Open it in IntelliJ/GoLand, or in VS Code
 with the REST Client extension. With curl:
@@ -112,6 +117,7 @@ make test-unit  # tests that don't need Docker
 make fuzz       # fuzz the money parser (FUZZTIME=60s per target)
 make cover      # tests with coverage summary
 make lint       # go vet + gofmt check
+make openapi-lint # validate api/openapi.yaml (Redocly CLI in Docker)
 ```
 
 Against the running cluster (`make up` first; ADR 0006):
@@ -137,5 +143,6 @@ compose, nginx and seed · `scripts/` demo · `api/` HTTP request examples · `t
 
 Deliberately left out, with how we would do them: [`out-of-scope-plans.md`](out-of-scope-plans.md).
 Technical: TLS, linting and CI, fitness functions, Kubernetes and infrastructure, threat model,
-authentication, rate limiting, metrics, dashboards and alerts, log shipping. Product: multiple
+authentication, rate limiting, metrics, dashboards and alerts, log shipping, RFC 9457 error bodies
+and contract tests. Product: multiple
 currencies, currency conversion, a double-entry ledger, an audit trail.

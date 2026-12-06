@@ -1,0 +1,4 @@
+# Findings accepted on purpose (Redocly lint ignore file).
+openapi.yaml:
+  operation-4xx-response:
+    - '#/paths/~1healthz/get/responses' # a liveness probe has no client errors

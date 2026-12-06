@@ -2,7 +2,7 @@
 # IntelliJ IDEA / GoLand: open this file and click ▶ next to a request.
 # VS Code: install the "REST Client" extension, then "Send Request" above a request.
 # Prerequisites: `make up && make seed` (three sample firms from the assignment).
-# Status codes and validation rules: docs/assumptions.md.
+# Status codes and validation rules: docs/assumptions.md; full contract: api/openapi.yaml.
 
 @host = http://localhost:8080
 @pinecrest = 3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41

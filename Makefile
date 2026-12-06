@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 # Adds the dev override: Postgres published on 127.0.0.1:5432 for `make run` (db-up only).
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
 
-.PHONY: build run test test-unit e2e load fuzz cover lint fmt clean up down reset logs db-up seed psql demo
+.PHONY: build run test test-unit e2e load fuzz cover lint openapi-lint fmt clean up down reset logs db-up seed psql demo
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -25,6 +25,11 @@ load:
 	docker run --rm --network firm-payments_frontend -v "$(CURDIR)/test/load:/scripts:ro" \
 		-e BASE_URL=http://nginx -e RATE -e HOT_RATE -e DURATION -e P95_MS \
 		$(K6_IMAGE) run --quiet /scripts/payments.js
+
+# Validate the hand-written OpenAPI spec (Redocly CLI in Docker: no local install, no Go dependency).
+REDOCLY_IMAGE := redocly/cli:2.87.0
+openapi-lint:
+	docker run --rm -v "$(CURDIR)/api:/spec:ro" -w /spec $(REDOCLY_IMAGE) lint openapi.yaml
 
 # Unit tests only: skips tests that need Docker/Postgres.
 test-unit:

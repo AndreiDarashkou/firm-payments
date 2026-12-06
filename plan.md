@@ -196,12 +196,13 @@ the agreed thresholds with invariants intact.
 
 - [ ] `docs/task.md`, complete `docs/assumptions.md` (status codes, our own non-functional numbers), remaining ADRs
       (language choice, concurrency, money, non-functional assumptions, testing strategy).
-- [ ] `api/openapi.yaml` (OpenAPI 3.1), written by hand, spec-first without codegen: endpoints
+- [x] `api/openapi.yaml` (OpenAPI 3.1), written by hand, spec-first without codegen: endpoints
       `POST /firms`, `GET /firms/{uuid}`, `POST /payments`, all status codes from `docs/assumptions.md`,
       limits (`maxItems`, `maxLength`, amount `pattern`), `additionalProperties: false`.
-- [ ] **Decision (owner):** error body format: keep `{"error", "field"}` or switch to RFC 9457
+- [x] **Decision (owner):** keep `{"error", "field"}`; RFC 9457 → `out-of-scope-plans.md`. Was: keep or switch to RFC 9457
       `application/problem+json` (and report all validation errors, not only the first) — before OpenAPI.
-      Optionally serve Swagger UI as static files.
+      Optionally serve Swagger UI as static files. → Swagger UI container behind nginx at `/docs`,
+      spec checked by `make openapi-lint` (Redocly CLI in Docker); Postman imports the spec.
 - [ ] Render AI logs to `ai-logs/rendered/`.
 - [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.

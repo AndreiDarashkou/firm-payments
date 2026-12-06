@@ -1,0 +1,5 @@
+# Redocly CLI config for `make openapi-lint`: the recommended rule set, minus what doesn't apply.
+extends:
+  - recommended
+rules:
+  info-license: off # a take-home assignment, no license

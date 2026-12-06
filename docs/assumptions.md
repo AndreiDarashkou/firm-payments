@@ -138,6 +138,8 @@ host ──8080──▶ nginx ──[backend]──▶ app ×3 ──[data]─�
 - Only nginx publishes a port. App replicas and Postgres publish none.
 - `backend` (nginx, app) and `data` (app, db) are Docker `internal` networks: no route to the
   host or the internet. Only the app replicas can reach Postgres; nginx can't.
+- Swagger UI (`swagger-ui`, API docs) sits on `backend` too and is reachable only through nginx
+  at `/docs`; it serves static files and the spec, its "Try it out" calls go through nginx.
 - Local development: `make db-up` adds `deploy/docker-compose.dev.yml`, which publishes Postgres
   on `127.0.0.1:5432` (loopback only). Admin access: `make psql` (docker exec, no port).
 - nginx hides its version (`server_tokens off`).
