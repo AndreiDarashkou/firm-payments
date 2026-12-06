@@ -5,7 +5,26 @@ balance covers all payments, they are recorded and balances updated atomically (
 the whole request is denied (`422`). Go + PostgreSQL, designed to run as several instances behind
 a load balancer. Take-home assignment — see `TA Firm Payments.pdf`.
 
-> Work in progress — see [`plan.md`](plan.md) for the roadmap.
+## Solution: key decisions
+
+- **Atomic and concurrency-safe debit** ([ADR 0004](docs/adr/0004-concurrency-control.md)): one
+  transaction per request; the payer is debited with `UPDATE … WHERE balance_cents >= total`, so
+  the row lock makes check and debit atomic across instances. All balance updates run in firm id
+  order, so there are no deadlocks, no `409` and no retries.
+- **Money** ([ADR 0003](docs/adr/0003-money-representation.md)): `int64` cents everywhere, amount
+  strings parsed without floats, fuzz-tested.
+- **Safe retries** ([ADR 0007](docs/adr/0007-idempotency.md)): optional `Idempotency-Key`; a
+  repeated request is never charged twice, whichever replica gets it.
+- **Several instances** ([ADR 0005](docs/adr/0005-load-balancer.md)): 3 stateless app replicas
+  behind nginx, one Postgres; migrations embedded and applied on start
+  ([ADR 0001](docs/adr/0001-database-access-and-migrations.md)).
+- **Structure** ([ADR 0002](docs/adr/0002-layered-architecture.md)): layered `api/rest` →
+  `service` → `repository`, standard library HTTP, `pgx`.
+- **Verification** ([ADR 0006](docs/adr/0006-end-to-end-and-load-tests.md)): unit tests with
+  fakes, repository and concurrency tests on real Postgres (testcontainers), black-box E2E tests
+  through nginx, k6 load test with invariant checks.
+- Rules where the assignment is silent (status codes, limits, batch semantics):
+  [`docs/assumptions.md`](docs/assumptions.md). Roadmap as executed: [`plan.md`](plan.md).
 
 ## Requirements
 
@@ -149,5 +168,31 @@ compose, nginx and seed · `scripts/` demo · `api/` HTTP request examples · `t
 Deliberately left out, with how we would do them: [`out-of-scope-plans.md`](out-of-scope-plans.md).
 Technical: TLS, linting and CI, fitness functions, Kubernetes and infrastructure, threat model,
 authentication, rate limiting, metrics, dashboards and alerts, log shipping, RFC 9457 error bodies
-and contract tests. Product: multiple
-currencies, currency conversion, a double-entry ledger, an audit trail.
+and contract tests, idempotency key expiry and a mandatory key. Product: partial batches ("pay
+what fits"), scheduled payments, a duplicate payment warning, multiple currencies, currency
+conversion, a double-entry ledger, an audit trail.
+
+## Issues along the way
+
+- **An unfamiliar language and ecosystem.** The language options were not known before the
+  assignment arrived, and Go was new to me (my background is Java). Time went into learning how
+  Go code is built and run, its syntax, visibility rules, `internal/` packages and conventions.
+- **Unclear focus.** The assignment doesn't say where the emphasis should be: business logic,
+  infrastructure, security, product thinking, performance. I asked HR; the question is still
+  unanswered. I covered the core (correctness under concurrency) thoroughly and recorded the
+  rest as decisions and out-of-scope plans.
+
+## Time spent
+
+| Activity | Time |
+|---|---|
+| Reading the assignment, writing questions to HR (unanswered) | 0.5 h |
+| Getting into Go: comparing it with Java, C++ and Rust (build and run, syntax, access modifiers, `internal/`, …) | 1 h |
+| The assignment itself (time at the laptop, breaks excluded) | 3.5 h |
+| Rendering the AI logs | 0.25 h |
+| **Total** | **≈ 5.25 h** |
+
+## How proud am I
+
+It was a relatively straightforward task. I mostly focused on exploring the requirements and
+guiding the AI-assisted implementation.

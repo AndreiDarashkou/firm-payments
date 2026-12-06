@@ -199,8 +199,9 @@ the agreed thresholds with invariants intact.
 
 ## Phase 11 — Docs & delivery
 
-- [ ] `docs/task.md`, complete `docs/assumptions.md` (status codes, our own non-functional numbers), remaining ADRs
-      (language choice, concurrency, money, non-functional assumptions, testing strategy).
+- [x] Complete `docs/assumptions.md` (status codes, our own non-functional numbers): done.
+      `docs/task.md` dropped by the owner (the PDF is the spec). No further ADRs (owner's
+      decision): ADRs 0001–0007 cover the decisions made.
 - [x] `api/openapi.yaml` (OpenAPI 3.1), written by hand, spec-first without codegen: endpoints
       `POST /firms`, `GET /firms/{uuid}`, `POST /payments`, all status codes from `docs/assumptions.md`,
       limits (`maxItems`, `maxLength`, amount `pattern`), `additionalProperties: false`.
@@ -209,6 +210,6 @@ the agreed thresholds with invariants intact.
       Optionally serve Swagger UI as static files. → Swagger UI container behind nginx at `/docs`,
       spec checked by `make openapi-lint` (Redocly CLI in Docker); Postman imports the spec.
 - [ ] Render AI logs to `ai-logs/rendered/`.
-- [ ] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
+- [x] README as a PR description: solution, issues, assumptions, improvements, how to run/verify,
       time spent, how proud.
 - [x] Remove `HANDOFF.md` (removed by the owner; the original is in git history).

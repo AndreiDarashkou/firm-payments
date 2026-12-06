@@ -41,7 +41,7 @@ migrations/            # NNNN_name.up.sql / .down.sql
 api/                   # openapi.yaml (hand-written spec, Swagger UI at /docs), firm-payments.http examples
 deploy/                # docker-compose.yml (db, 3 app replicas, nginx, swagger-ui), .dev.yml override, nginx.conf, seed.sql
 scripts/               # helper scripts (transcript hook, demo, log rendering)
-docs/                  # task.md, assumptions.md, adr/NNNN-<slug>.md
+docs/                  # assumptions.md, adr/NNNN-<slug>.md
 ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered markdown
 ```
 
