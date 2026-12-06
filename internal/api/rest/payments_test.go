@@ -74,13 +74,6 @@ func TestCreatePayments(t *testing.T) {
 			wantBody:   `{"error":"insufficient funds"}`,
 		},
 		{
-			name:       "concurrent update",
-			body:       validBody,
-			svcErr:     errors.Join(errors.New("create payment batch"), domain.ErrConcurrentUpdate),
-			wantStatus: http.StatusConflict,
-			wantBody:   `{"error":"concurrent update, retry the request"}`,
-		},
-		{
 			name:       "unexpected error is hidden",
 			body:       validBody,
 			svcErr:     errors.New("dial tcp 10.0.0.5:5432: connection refused"),

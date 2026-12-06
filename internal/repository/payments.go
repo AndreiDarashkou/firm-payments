@@ -3,18 +3,14 @@ package repository
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AndreiDarashkou/firm-payments/internal/domain"
 )
-
-const pgCheckViolation = "23514"
 
 // Payments stores payments in Postgres.
 type Payments struct {
@@ -29,11 +25,11 @@ func NewPayments(pool *pgxpool.Pool) *Payments {
 // CreateBatch inserts the payments, debits the payer and credits the payees in one transaction:
 // all or nothing.
 //
-// The payer is debited only if its version is still batch.Payer.Version (optimistic lock);
-// otherwise it returns domain.ErrConcurrentUpdate. Balance changes are applied in firm id order,
-// so concurrent batches lock rows in the same order and can't deadlock (A pays B while B pays A).
-// The firms_balance_non_negative constraint is the last line of defence: a violation is
-// reported as domain.ErrInsufficientFunds.
+// The payer is debited only if its current balance covers batch.TotalCents; otherwise it
+// returns domain.ErrInsufficientFunds and changes nothing. The UPDATE locks the row, so the
+// check and the debit are atomic even across app instances (ADR 0004). Balance changes are
+// applied in firm id order, so concurrent batches lock rows in the same order and can't
+// deadlock (A pays B while B pays A).
 func (r *Payments) CreateBatch(ctx context.Context, batch domain.PaymentBatch) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -76,13 +72,14 @@ func toBalanceChanges(batch domain.PaymentBatch) []balanceChange {
 }
 
 // applyBalanceChanges sends all balance updates in one round trip (pgx.Batch), in firm id order.
+// Every change increments version (a change counter, not checked by anyone: ADR 0004).
 func applyBalanceChanges(ctx context.Context, tx pgx.Tx, batch domain.PaymentBatch) error {
 	changes := toBalanceChanges(batch)
 	queue := &pgx.Batch{}
 	for _, c := range changes {
 		if c.firmID == batch.Payer.ID {
-			queue.Queue(`UPDATE firms SET balance_cents = balance_cents + $2, version = version + 1
-				WHERE id = $1 AND version = $3`, c.firmID, c.deltaCents, batch.Payer.Version)
+			queue.Queue(`UPDATE firms SET balance_cents = balance_cents - $2, version = version + 1
+				WHERE id = $1 AND balance_cents >= $2`, c.firmID, batch.TotalCents)
 		} else {
 			queue.Queue(`UPDATE firms SET balance_cents = balance_cents + $2, version = version + 1
 				WHERE id = $1`, c.firmID, c.deltaCents)
@@ -94,15 +91,13 @@ func applyBalanceChanges(ctx context.Context, tx pgx.Tx, batch domain.PaymentBat
 	for _, c := range changes {
 		tag, err := results.Exec()
 		if err != nil {
-			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == pgCheckViolation && pgErr.ConstraintName == "firms_balance_non_negative" {
-				return domain.ErrInsufficientFunds
-			}
 			return fmt.Errorf("update balance of firm %d: %w", c.firmID, err)
 		}
 		if tag.RowsAffected() == 0 {
+			// Firms are never deleted and the service has just read them, so a missing row
+			// means the payer's balance condition failed.
 			if c.firmID == batch.Payer.ID {
-				return domain.ErrConcurrentUpdate
+				return domain.ErrInsufficientFunds
 			}
 			return fmt.Errorf("update balance of firm %d: firm not found", c.firmID)
 		}

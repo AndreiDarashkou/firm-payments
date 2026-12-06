@@ -12,8 +12,8 @@ type Payment struct {
 // PaymentBatch is one bulk payment request, validated and ready to be stored atomically:
 // all payments are inserted, the payer is debited the total and every payee is credited.
 type PaymentBatch struct {
-	// Payer as read before the balance check. The store debits it only if Payer.Version is
-	// still current, otherwise it fails with ErrConcurrentUpdate and changes nothing.
+	// Payer as read before the balance check. The store re-checks the balance atomically when
+	// it debits, so a stale Payer.BalanceCents can't cause an overdraft.
 	Payer      Firm
 	TotalCents int64
 	Payments   []Payment

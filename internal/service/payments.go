@@ -25,7 +25,8 @@ type FirmFinder interface {
 // PaymentBatchCreator stores a payment batch atomically.
 type PaymentBatchCreator interface {
 	// CreateBatch inserts the payments, debits the payer and credits the payees in one
-	// transaction. It returns domain.ErrConcurrentUpdate if the payer changed since it was read.
+	// transaction. It returns domain.ErrInsufficientFunds if the payer's current balance (not
+	// the one read earlier) doesn't cover the total.
 	CreateBatch(ctx context.Context, batch domain.PaymentBatch) error
 }
 
@@ -56,8 +57,7 @@ func NewPayments(firms FirmFinder, payments PaymentBatchCreator) *Payments {
 // Create validates a bulk payment request and stores it atomically if the payer can afford it.
 //
 // Errors: *domain.ValidationError for invalid input or unknown firms, domain.ErrInsufficientFunds
-// if the payer's balance is below the total, domain.ErrConcurrentUpdate (wrapped) if the payer's
-// balance changed between the check and the write.
+// (possibly wrapped) if the payer's balance is below the total, at the check or at the write.
 func (s *Payments) Create(ctx context.Context, in CreatePaymentsInput) (domain.PaymentBatch, error) {
 	req, err := validatePaymentsInput(in)
 	if err != nil {
@@ -87,7 +87,7 @@ func (s *Payments) Create(ctx context.Context, in CreatePaymentsInput) (domain.P
 		}
 	}
 
-	// A first check on the balance as read; the store re-checks it atomically via Payer.Version.
+	// A fast check on the balance as read; the store re-checks it atomically while debiting.
 	if payer.BalanceCents < req.totalCents {
 		return domain.PaymentBatch{}, domain.ErrInsufficientFunds
 	}

@@ -23,7 +23,7 @@ func seedSampleFirms(t *testing.T, pool *pgxpool.Pool) {
 // sampleBatch is the request from the assignment, with the payer as stored after seeding.
 func sampleBatch() domain.PaymentBatch {
 	return domain.PaymentBatch{
-		Payer:      domain.Firm{ID: 1, UUID: "pinecrest", Name: "Pinecrest CPA Group", BalanceCents: 5000000, Version: 0},
+		Payer:      domain.Firm{ID: 1, UUID: "pinecrest", Name: "Pinecrest CPA Group", BalanceCents: 5000000},
 		TotalCents: 1325125,
 		Payments: []domain.Payment{
 			{PayerFirmID: 1, PayeeFirmID: 3, AmountCents: 625000, Description: "Q3 advisory"},
@@ -114,52 +114,58 @@ func TestPayments_CreateBatch_Sample(t *testing.T) {
 	}
 }
 
-func TestPayments_CreateBatch_StaleVersionChangesNothing(t *testing.T) {
+func TestPayments_CreateBatch_ChecksCurrentBalanceNotTheOneRead(t *testing.T) {
 	pool := openTestDB(t)
 	seedSampleFirms(t, pool)
-	// Another request debited the payer after our read: version moved on to 1.
-	mustExec(t, pool, `UPDATE firms SET balance_cents = balance_cents - 100, version = version + 1 WHERE id = 1`)
+	// Another request spent most of the payer's money after the service read 50000.00.
+	mustExec(t, pool, `UPDATE firms SET balance_cents = 1325124, version = version + 1 WHERE id = 1`)
 	before := readFirmStates(t, pool)
 
-	err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()) // read at version 0
-	if !errors.Is(err, domain.ErrConcurrentUpdate) {
-		t.Fatalf("err = %v, want ErrConcurrentUpdate", err)
-	}
-	assertNothingChanged(t, pool, before)
-}
-
-func TestPayments_CreateBatch_DatabaseRejectsOverdraft(t *testing.T) {
-	pool := openTestDB(t)
-	seedSampleFirms(t, pool)
-	before := readFirmStates(t, pool)
-
-	// The version matches but the total exceeds the balance (a bug in the caller's check):
-	// the CHECK constraint must still stop it, and the whole transaction must roll back.
-	batch := sampleBatch()
-	batch.TotalCents = 5000001
-	batch.Payments = []domain.Payment{{PayerFirmID: 1, PayeeFirmID: 2, AmountCents: 5000001, Description: "too much"}}
-
-	err := NewPayments(pool).CreateBatch(context.Background(), batch)
+	err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()) // total 1325125
 	if !errors.Is(err, domain.ErrInsufficientFunds) {
 		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
 	}
 	assertNothingChanged(t, pool, before)
 }
 
-func TestPayments_CreateBatch_SecondBatchWithSameReadFails(t *testing.T) {
+func TestPayments_CreateBatch_ExactBalanceIsEnough(t *testing.T) {
+	pool := openTestDB(t)
+	seedSampleFirms(t, pool)
+	mustExec(t, pool, `UPDATE firms SET balance_cents = 1325125 WHERE id = 1`)
+
+	if err := NewPayments(pool).CreateBatch(context.Background(), sampleBatch()); err != nil {
+		t.Fatalf("CreateBatch: %v", err)
+	}
+	if got := readFirmStates(t, pool)[1].balanceCents; got != 0 {
+		t.Errorf("payer balance = %d, want 0", got)
+	}
+}
+
+func TestPayments_CreateBatch_RepeatedBatchUsesUpdatedBalance(t *testing.T) {
 	pool := openTestDB(t)
 	seedSampleFirms(t, pool)
 	repo := NewPayments(pool)
 
-	if err := repo.CreateBatch(context.Background(), sampleBatch()); err != nil {
-		t.Fatalf("first CreateBatch: %v", err)
+	// The same payer snapshot (balance 50000.00) used three times: without the check in the
+	// UPDATE the third batch would overdraw (3 × 13251.25 = 39753.75 fits, the 4th doesn't).
+	for i := range 3 {
+		if err := repo.CreateBatch(context.Background(), sampleBatch()); err != nil {
+			t.Fatalf("CreateBatch #%d: %v", i+1, err)
+		}
 	}
-	// Same payer snapshot (version 0) again: a lost update unless the version check works.
-	if err := repo.CreateBatch(context.Background(), sampleBatch()); !errors.Is(err, domain.ErrConcurrentUpdate) {
-		t.Fatalf("second CreateBatch err = %v, want ErrConcurrentUpdate", err)
+	if err := repo.CreateBatch(context.Background(), sampleBatch()); !errors.Is(err, domain.ErrInsufficientFunds) {
+		t.Fatalf("CreateBatch #4 err = %v, want ErrInsufficientFunds", err)
 	}
-	if n := len(readPayments(t, pool)); n != 3 {
-		t.Errorf("stored %d payments, want 3 (first batch only)", n)
+	wantStates := map[int64]firmState{
+		1: {balanceCents: 5000000 - 3*1325125, version: 3},
+		2: {balanceCents: 50000 + 3*120075, version: 3},
+		3: {balanceCents: 200000 + 3*1205050, version: 3},
+	}
+	if got := readFirmStates(t, pool); !maps.Equal(got, wantStates) {
+		t.Errorf("firms = %+v, want %+v", got, wantStates)
+	}
+	if n := len(readPayments(t, pool)); n != 9 {
+		t.Errorf("stored %d payments, want 9 (three batches)", n)
 	}
 }
 

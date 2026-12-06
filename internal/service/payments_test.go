@@ -13,7 +13,7 @@ import (
 
 // Sample firms from the assignment.
 var (
-	pinecrest = domain.Firm{ID: 1, UUID: "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41", Name: "Pinecrest CPA Group", BalanceCents: 5000000, Version: 3}
+	pinecrest = domain.Firm{ID: 1, UUID: "3f1c9a2e-7b4d-4c1e-9a55-2d8e6f0b7c41", Name: "Pinecrest CPA Group", BalanceCents: 5000000}
 	lopez     = domain.Firm{ID: 2, UUID: "8b2e4c71-0d3a-4f6e-b1c9-5a7d2e9f4c10", Name: "Lopez Bookkeeping", BalanceCents: 50000}
 	nair      = domain.Firm{ID: 3, UUID: "e5f18b3c-2a9d-4c07-8e6b-1d4a7f9c3b25", Name: "Nair Tax Services", BalanceCents: 200000}
 )
@@ -207,7 +207,8 @@ func TestPayments_Create_DescriptionAtLimitIsAccepted(t *testing.T) {
 }
 
 func TestPayments_Create_StoreErrorsArePassedThrough(t *testing.T) {
-	for _, storeErr := range []error{domain.ErrConcurrentUpdate, errors.New("connection reset")} {
+	// ErrInsufficientFunds from the store: the balance dropped after the service's own check.
+	for _, storeErr := range []error{domain.ErrInsufficientFunds, errors.New("connection reset")} {
 		t.Run(storeErr.Error(), func(t *testing.T) {
 			svc, _, creator := newTestPayments(pinecrest, lopez, nair)
 			creator.err = storeErr
