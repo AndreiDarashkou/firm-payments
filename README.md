@@ -85,7 +85,11 @@ make run       # go run ./cmd/server
 
 Configuration (environment variables): `HTTP_ADDR` (`:8080`), `DATABASE_URL`
 (local compose DB by default; `pool_max_conns` etc. accepted), `MIGRATE_ON_START` (`true`), `REQUEST_TIMEOUT` (`30s`, keep below nginx `proxy_read_timeout`),
-`SHUTDOWN_TIMEOUT` (`10s`).
+`SHUTDOWN_TIMEOUT` (`10s`), `LOG_LEVEL` (`info`; `debug`, `warn`, `error`).
+
+Logs are JSON lines on stdout (app and nginx), linked by `request_id` (also returned as the
+`X-Request-ID` header); fields: `docs/assumptions.md` → Logging. Example:
+`make logs | grep '"request_id":"<id>"'`.
 
 ## Build & test
 
@@ -112,5 +116,5 @@ threshold, or the sum of balances changed. Baseline numbers: `docs/assumptions.m
 ## Layout
 
 `cmd/server` entry point · `internal/api/rest` HTTP · `internal/service` business logic ·
-`internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `migrations/` SQL schema · `deploy/` compose, nginx and seed · `scripts/` demo ·
+`internal/repository` Postgres · `internal/domain` entities and errors · `internal/money` amounts · `internal/logging` JSON logger, request id · `migrations/` SQL schema · `deploy/` compose, nginx and seed · `scripts/` demo ·
 `api/` HTTP request examples · `test/e2e`, `test/load` cluster tests · `docs/` assumptions and ADRs · `ai-logs/` raw AI session logs.

@@ -9,7 +9,7 @@ import (
 
 // NewRouter registers all HTTP routes and returns the root handler.
 // Every handler returns its error; handleErrors maps errors to responses in one place.
-// Each request is cut off after requestTimeout (504).
+// Middleware, outermost first: request id → access log → deadline (requestTimeout, 504).
 func NewRouter(logger *slog.Logger, requestTimeout time.Duration, firms FirmService, payments PaymentService) http.Handler {
 	mux := http.NewServeMux()
 	handle := func(pattern string, h handlerFunc) {
@@ -25,7 +25,7 @@ func NewRouter(logger *slog.Logger, requestTimeout time.Duration, firms FirmServ
 	ph := &paymentHandlers{svc: payments}
 	handle("POST /payments", ph.create)
 
-	return limitRequestDuration(requestTimeout, mux)
+	return assignRequestID(logRequests(logger, limitRequestDuration(requestTimeout, mux)))
 }
 
 // handleHealth reports that the process is up. It does not check dependencies yet.

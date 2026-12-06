@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
@@ -18,6 +19,7 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	DatabaseURL     string
 	MigrateOnStart  bool
+	LogLevel        slog.Level // minimum level written: debug, info, warn, error
 }
 
 // Load reads the configuration from the environment, applying defaults.
@@ -44,6 +46,12 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("parse SHUTDOWN_TIMEOUT: %w", err)
 		}
 		cfg.ShutdownTimeout = d
+	}
+
+	if v, ok := os.LookupEnv("LOG_LEVEL"); ok && v != "" {
+		if err := cfg.LogLevel.UnmarshalText([]byte(v)); err != nil {
+			return Config{}, fmt.Errorf("parse LOG_LEVEL: %w", err)
+		}
 	}
 
 	if v, ok := os.LookupEnv("MIGRATE_ON_START"); ok {

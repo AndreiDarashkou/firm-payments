@@ -55,10 +55,10 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 	case errors.Is(err, domain.ErrInsufficientFunds):
 		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "insufficient funds"})
 	case errors.Is(err, context.DeadlineExceeded):
-		logger.WarnContext(r.Context(), "request timed out", "method", r.Method, "path", r.URL.Path, "err", err)
+		logger.WarnContext(r.Context(), "request timed out", "err", err)
 		writeJSON(w, http.StatusGatewayTimeout, errorResponse{Error: "request timeout"})
 	default:
-		logger.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		logger.ErrorContext(r.Context(), "request failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal error"})
 	}
 }

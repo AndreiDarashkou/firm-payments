@@ -33,6 +33,7 @@ internal/
   repository/          # persistence: SQL via pgx, one file per aggregate (firms.go, payments.go)
   domain/              # entities and domain errors (Firm, Payment, ErrInsufficientFunds)
   money/               # string <-> int64 cents, no floats
+  logging/             # slog JSON logger, request id in context
 test/e2e/              # black-box HTTP tests against the running cluster (build tag e2e)
 test/load/             # k6 load test scenarios
 migrations/            # NNNN_name.up.sql / .down.sql
@@ -43,7 +44,7 @@ ai-logs/{raw,rendered} # raw Claude Code transcripts (never edited) + rendered m
 ```
 
 **Layered architecture now, domain modules later.** Dependencies point one way:
-`api/rest` → `service` → `repository`; all of them may use `domain` and `money`.
+`api/rest` → `service` → `repository`; all of them may use `domain`, `money` and `logging`.
 `domain` imports nothing from the project. A lower layer never imports a higher one.
 When the app grows, split by domain module with the same layers inside
 (`internal/payments/{rest,service,repository}`) — do it via an ADR, not ad hoc. Rationale and the

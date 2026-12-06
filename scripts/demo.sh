@@ -71,4 +71,4 @@ echo "    sum of demo balances: $total (expected 300000)"
 
 echo "== Requests per app replica (nginx access log)"
 "${COMPOSE[@]}" logs --no-log-prefix --since "$started_at" nginx 2>/dev/null |
-	grep -o 'upstream=[0-9.:]*' | sort | uniq -c | sed 's/^ */    /'
+	grep -o '"upstream":"[0-9.:]*"' | sort | uniq -c | sed 's/^ */    /'

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 )
@@ -24,8 +25,9 @@ func TestLoad(t *testing.T) {
 				"SHUTDOWN_TIMEOUT": "3s",
 				"DATABASE_URL":     "postgres://u:p@db:5432/x",
 				"MIGRATE_ON_START": "false",
+				"LOG_LEVEL":        "debug",
 			},
-			want: Config{HTTPAddr: ":9090", RequestTimeout: 5 * time.Second, ShutdownTimeout: 3 * time.Second, DatabaseURL: "postgres://u:p@db:5432/x"},
+			want: Config{HTTPAddr: ":9090", RequestTimeout: 5 * time.Second, ShutdownTimeout: 3 * time.Second, DatabaseURL: "postgres://u:p@db:5432/x", LogLevel: slog.LevelDebug},
 		},
 		{
 			name: "empty HTTP_ADDR falls back to default",
@@ -48,6 +50,16 @@ func TestLoad(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "LOG_LEVEL is case-insensitive",
+			env:  map[string]string{"LOG_LEVEL": "WARN"},
+			want: func() Config { c := defaultConfig(); c.LogLevel = slog.LevelWarn; return c }(),
+		},
+		{
+			name:    "invalid LOG_LEVEL",
+			env:     map[string]string{"LOG_LEVEL": "loud"},
+			wantErr: true,
+		},
+		{
 			name:    "invalid MIGRATE_ON_START",
 			env:     map[string]string{"MIGRATE_ON_START": "maybe"},
 			wantErr: true,
@@ -63,6 +75,7 @@ func TestLoad(t *testing.T) {
 			t.Setenv("SHUTDOWN_TIMEOUT", "10s")
 			t.Setenv("DATABASE_URL", "")
 			t.Setenv("MIGRATE_ON_START", "true")
+			t.Setenv("LOG_LEVEL", "")
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}

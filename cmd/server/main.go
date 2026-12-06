@@ -15,25 +15,32 @@ import (
 
 	"github.com/AndreiDarashkou/firm-payments/internal/api/rest"
 	"github.com/AndreiDarashkou/firm-payments/internal/config"
+	"github.com/AndreiDarashkou/firm-payments/internal/logging"
 	"github.com/AndreiDarashkou/firm-payments/internal/repository"
 	"github.com/AndreiDarashkou/firm-payments/internal/service"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg, cfgErr := config.Load() // on error cfg is zero: the logger still works at info level
+	instance, _ := os.Hostname() // the container id under Docker: tells replicas apart
+	logger := logging.New(os.Stdout, cfg.LogLevel,
+		slog.String("service", "firm-payments"), slog.String("instance", instance))
+	if cfgErr != nil {
+		logger.Error("invalid configuration", "err", cfgErr)
+		os.Exit(1)
+	}
 
-	if err := startServer(logger); err != nil {
+	if err := startServer(cfg, logger); err != nil {
 		logger.Error("server stopped with error", "err", err)
 		os.Exit(1)
 	}
 }
 
-// startServer wires the process-level concerns: config, OS signals, database and the listening socket.
-func startServer(logger *slog.Logger) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
+// startServer wires the process-level concerns: OS signals, database and the listening socket.
+func startServer(cfg config.Config, logger *slog.Logger) error {
+	// Never log cfg.DatabaseURL: it contains the password.
+	logger.Info("starting", "http_addr", cfg.HTTPAddr, "request_timeout", cfg.RequestTimeout.String(),
+		"log_level", cfg.LogLevel.String(), "migrate_on_start", cfg.MigrateOnStart)
 
 	// Cancelled on SIGINT/SIGTERM — the signal to start a graceful shutdown.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

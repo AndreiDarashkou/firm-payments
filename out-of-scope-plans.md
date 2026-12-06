@@ -134,6 +134,13 @@ needs to see problems before users report them.
 - **Grafana dashboards:** an **L0 dashboard** (one screen the on-call opens first: availability,
   error rate, p95/p99 latency, throughput, DB health, per replica) and drill-down boards for
   payments and the database.
+- **Log aggregation:** the app already writes one JSON object per line to stdout (phase 10);
+  shipping and storage are platform work. Either **Loki** (Promtail / Grafana Alloy / Vector
+  scraping container stdout, a few low-cardinality labels such as `service`, `env`, `level`;
+  everything else stays in the JSON body and is queried with LogQL) or **Elasticsearch /
+  OpenSearch + Kibana / OpenSearch Dashboards** (Filebeat / Fluent Bit / Vector, an ingest
+  pipeline mapping our field names to ECS if needed). Retention per environment, no secrets or
+  personal data in logs, request id to jump from a log line to the trace.
 - **Alerts:** on SLO burn rate (5xx ratio, p95 over budget), pool saturation, DB down or
   replication lag, a replica not ready; routed to on-call with a runbook link each.
 - Depends on: the monitoring stack of the platform (Prometheus/Grafana, a managed APM) and

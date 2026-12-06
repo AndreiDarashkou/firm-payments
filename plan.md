@@ -172,7 +172,9 @@ the agreed thresholds with invariants intact.
 - [x] Timeouts: request deadline `REQUEST_TIMEOUT` (30s) → `504`, pgx cancels pool/lock/query waits and
       the transaction rolls back; `http.Server` read/write/idle timeouts; nginx `proxy_read_timeout`
       35s (above the app's). Rate limiting: out of scope.
-- [ ] Structured logging (`log/slog`, JSON, standard keys), access log, request id.
+- [x] Structured logging: JSON lines with standard `slog` keys (`time`, `level`, `msg`) from app
+      and nginx, access log, `X-Request-ID` end to end, `LOG_LEVEL`. Shipping to Loki /
+      OpenSearch: out of scope.
 - [ ] Idempotency: discuss, optionally `Idempotency-Key` header + table.
 - [x] `golangci-lint` and GitHub Actions CI: not now, moved to
       [`out-of-scope-plans.md`](out-of-scope-plans.md) → Linting and CI.

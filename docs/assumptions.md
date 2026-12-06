@@ -146,6 +146,25 @@ for migrations).
   `IdleTimeout` 120s. No separate `lock_timeout`/`statement_timeout`: the request deadline
   already covers them, and a second knob would have to be kept below it.
 
+## Logging
+
+One JSON object per line on stdout, from both the app (`log/slog`) and nginx, so a log shipper
+(Loki, OpenSearch; see `out-of-scope-plans.md`) can read container output without parsing rules.
+
+- Standard `slog` keys: `time` (RFC 3339), `level` (`DEBUG`/`INFO`/`WARN`/`ERROR`), `msg`; other
+  fields are flat `snake_case`. Every app line has `service` and `instance` (the container id).
+- **Access log:** one `"msg": "http request"` line per request with `method`, `path`, `status`,
+  `duration_s` (seconds, as nginx's `request_time`), `response_bytes`, `client_ip`
+  (first `X-Forwarded-For` entry). nginx writes the same shape with `service: nginx` and the
+  `upstream` replica. Health checks are logged at `DEBUG` only.
+- **Request id:** nginx keeps a client's `X-Request-ID` or generates one and passes it on; the
+  app accepts it if it matches `[A-Za-z0-9._-]{1,128}` (otherwise it generates a uuid), returns
+  it in the `X-Request-ID` response header and adds `request_id` to every line logged with the
+  request's context. One id links the nginx line, the app's access line and any error line.
+- Levels: `500` → `ERROR` with the internal error, `504` → `WARN`, everything else only in the
+  access line. `LOG_LEVEL` (`info` by default) sets the minimum.
+- Never logged: request and response bodies (amounts, descriptions), `DATABASE_URL` (password).
+
 ## Non-functional numbers (load test baseline)
 
 `make load` (k6, `test/load/payments.js`, ADR 0006) runs two open-model scenarios through nginx
