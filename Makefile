@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 # Adds the dev override: Postgres published on 127.0.0.1:5432 for `make run` (db-up only).
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
 
-.PHONY: build run test test-unit fuzz cover lint fmt clean up down reset logs db-up seed psql demo
+.PHONY: build run test test-unit e2e fuzz cover lint fmt clean up down reset logs db-up seed psql demo
 
 build:
 	go build -o $(BIN) ./cmd/server
@@ -13,6 +13,10 @@ run:
 
 test:
 	go test -race ./...
+
+# End-to-end tests against the running cluster (`make up` first); BASE_URL overrides nginx :8080.
+e2e:
+	go test -race -count=1 -tags e2e ./test/e2e/
 
 # Unit tests only: skips tests that need Docker/Postgres.
 test-unit:
@@ -30,6 +34,7 @@ cover:
 
 lint:
 	go vet ./...
+	go vet -tags e2e ./test/e2e/
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 fmt:
