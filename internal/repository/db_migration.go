@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -33,12 +34,25 @@ func MigrateSchema(databaseURL string) error {
 	return nil
 }
 
-// toMigrateURL switches a postgres:// URL to the pgx5:// scheme the migrate driver expects.
+// toMigrateURL turns the app's DATABASE_URL into one the migrate driver accepts: the pgx5://
+// scheme, and without pgxpool's pool_* settings, which a plain pgx connection would send to
+// Postgres as unknown runtime parameters (FATAL: unrecognized configuration parameter).
 func toMigrateURL(databaseURL string) string {
 	for _, scheme := range []string{"postgres://", "postgresql://"} {
 		if rest, ok := strings.CutPrefix(databaseURL, scheme); ok {
-			return "pgx5://" + rest
+			databaseURL = "pgx5://" + rest
+			break
 		}
 	}
-	return databaseURL
+	base, query, hasQuery := strings.Cut(databaseURL, "?")
+	if !hasQuery {
+		return databaseURL
+	}
+	params := slices.DeleteFunc(strings.Split(query, "&"), func(param string) bool {
+		return strings.HasPrefix(param, "pool_")
+	})
+	if len(params) == 0 {
+		return base
+	}
+	return base + "?" + strings.Join(params, "&")
 }

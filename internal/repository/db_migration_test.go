@@ -11,7 +11,8 @@ func TestMigrateAndSeed(t *testing.T) {
 	ctx := context.Background()
 
 	// TestMain already migrated: running again must be a no-op (ErrNoChange is swallowed).
-	if err := MigrateSchema(testDBURL); err != nil {
+	// The pool setting is in the URL as in docker-compose: migrate must not pass it to Postgres.
+	if err := MigrateSchema(testDBURL + "&pool_max_conns=10"); err != nil {
 		t.Fatalf("MigrateSchema: %v", err)
 	}
 
@@ -50,6 +51,9 @@ func TestToMigrateURL(t *testing.T) {
 		"postgres://u:p@h:5432/db?sslmode=disable": "pgx5://u:p@h:5432/db?sslmode=disable",
 		"postgresql://u@h/db":                      "pgx5://u@h/db",
 		"pgx5://u@h/db":                            "pgx5://u@h/db",
+		// pool_* settings are for pgxpool only; other parameters keep their order.
+		"postgres://u@h/db?pool_max_conns=10":                                      "pgx5://u@h/db",
+		"postgres://u@h/db?sslmode=disable&pool_max_conns=10&application_name=app": "pgx5://u@h/db?sslmode=disable&application_name=app",
 	}
 	for in, want := range tests {
 		if got := toMigrateURL(in); got != want {
