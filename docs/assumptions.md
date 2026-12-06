@@ -23,6 +23,30 @@ Extra constraints, a safety net behind service-level validation:
 - Foreign keys `payments.payer_firm_id` / `payee_firm_id` → `firms.id`, with indexes
   (Postgres doesn't index FKs automatically).
 
+## Indexes
+
+| Index | Used by |
+|---|---|
+| `firms_pkey (id)` | balance `UPDATE … WHERE id = $1` (debit and credits); FK checks on `INSERT INTO payments` |
+| `firms_uuid_key (uuid)`, unique | firm lookup `WHERE uuid = ANY($1)` / `= $1`; guarantees one firm per uuid |
+| `payments_pkey (id)` | primary key; no reads by id yet |
+| `payments_payer_firm_id_idx`, `payments_payee_firm_id_idx` | **no query reads them yet** (0 scans after ~806k inserts in load tests) |
+
+- No index on `balance_cents` or `version`: the balance condition is checked on the one row
+  already found by `id` (verified with `EXPLAIN`).
+- The two `payments` FK indexes are **deliberately added up front**, although they only cost
+  writes today (each insert updates both; ~7 MB each at ~806k rows; load tests show no
+  noticeable effect: `test/load/results.md`). Reasons:
+  1. Postgres doesn't index foreign keys. Without them, deleting a firm or changing its `id` would
+     scan all of `payments` to find references (firms are never deleted today).
+  2. A firm's payment history (`GET /firms/{uuid}/payments`) is the obvious next query.
+  3. Adding them later means an index on a large table. By our rules that can't go into a
+     migration, and a DBA would have to apply it separately.
+- The comment in migration 0002 says they serve "payments of a firm" lookups. No such query exists
+  yet; migrations are never edited, so this section is the correction.
+- If a release ships without the history endpoint and write cost ever matters, a new migration
+  can drop them.
+
 Seeding with explicit ids does not advance the identity sequence, so `deploy/seed.sql` calls
 `setval` afterwards.
 
@@ -118,8 +142,8 @@ host ──8080──▶ nginx ──[backend]──▶ app ×3 ──[data]─�
   on `127.0.0.1:5432` (loopback only). Admin access: `make psql` (docker exec, no port).
 - nginx hides its version (`server_tokens off`).
 - No TLS: out of scope for the assignment (local compose only), see `out-of-scope-plans.md`.
-- Still open (phase 10a): DB credentials from secrets instead of compose, a separate DB role for
-  migrations vs the app (least privilege), authentication.
+- Out of scope, see `out-of-scope-plans.md`: DB credentials from secrets instead of compose, a
+  separate DB role for migrations vs the app (least privilege), authentication, threat model.
 
 ## Deployment and connection pool
 
@@ -181,16 +205,8 @@ for 60 s:
 | invariants after the run | sum of balances unchanged, none negative |
 
 The defaults are deliberately far below what was measured, so the run stays green on a slower
-CI runner. Measured on a dev laptop (Apple M4 Pro, Docker Desktop 14 CPU / 8 GB, everything on one
-machine: k6, nginx, 3 replicas, Postgres):
-
-| Offered load (independent + hot) | Achieved | p95 | Errors | Invariants |
-|---|---|---|---|---|
-| 250 req/s (default) | 253 req/s | 3 ms | 0 | hold |
-| 2,500 req/s | 2,503 req/s | 1.1 ms | 0 | hold |
-| 5,000 req/s | 4,997 req/s | 2.2 ms | 0 | hold |
-| 10,000 req/s | ~4,800 req/s (saturated) | 213 ms | 0 | hold |
-
-Above ~5,000 req/s the shared machine saturates: latency grows, but there are still no errors, no
-overdraft and no lost money. This is a correctness baseline, not production capacity: the load
-generator competes with the service for the same CPUs.
+CI runner. Measured runs and their environment are in
+[`test/load/results.md`](../test/load/results.md). Summary for a dev laptop, with everything on one
+machine: up to ~5,000 req/s at p95 ≈ 2 ms. Above that the machine saturates and latency grows to
+~200 ms, but there are still no errors, no overdraft and no lost money. This is a correctness
+baseline, not production capacity.

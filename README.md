@@ -111,7 +111,7 @@ make load       # k6 load test: 250 req/s for 60 s, thresholds + invariants (RAT
 
 The E2E tests create their own firms through the API, so they run repeatedly on a non-empty
 database. `make load` fails if any request fails, the rate isn't sustained, p95 exceeds the
-threshold, or the sum of balances changed. Baseline numbers: `docs/assumptions.md`.
+threshold, or the sum of balances changed. Measured results: [`test/load/results.md`](test/load/results.md).
 
 ## Layout
 
