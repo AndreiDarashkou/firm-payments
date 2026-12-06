@@ -13,16 +13,23 @@ import (
 	"testing"
 )
 
-// response is what the tests look at: status, body and content type.
+// response is what the tests look at: status, body, content type and the other headers.
 type response struct {
 	status      int
 	body        string
 	contentType string
+	header      http.Header
 }
 
 // send performs one request and returns the response; a transport error fails the test.
 // Safe to call from several goroutines (it uses t.Errorf, not t.Fatalf).
 func send(t *testing.T, method, path, body string) response {
+	t.Helper()
+	return sendWithHeader(t, method, path, body, nil)
+}
+
+// sendWithHeader is send with extra request headers.
+func sendWithHeader(t *testing.T, method, path, body string, header http.Header) response {
 	t.Helper()
 	req, err := http.NewRequest(method, baseURL+path, strings.NewReader(body))
 	if err != nil {
@@ -31,6 +38,9 @@ func send(t *testing.T, method, path, body string) response {
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for name, values := range header {
+		req.Header[name] = values
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -42,7 +52,7 @@ func send(t *testing.T, method, path, body string) response {
 	if err != nil {
 		t.Errorf("%s %s: read body: %v", method, path, err)
 	}
-	return response{status: resp.StatusCode, body: string(data), contentType: resp.Header.Get("Content-Type")}
+	return response{status: resp.StatusCode, body: string(data), contentType: resp.Header.Get("Content-Type"), header: resp.Header}
 }
 
 // payment is one item of a bulk payment request, in the API's JSON shape.
